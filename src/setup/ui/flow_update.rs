@@ -192,7 +192,8 @@ impl Flow {
     /// any other run.
     pub fn resume(&mut self) -> Option<Resumed> {
         let tag = self.deps.restart.resumed.take()?;
-        self.plan_recorded();
+        let updated_from = self.deps.restart.updated_from.clone();
+        self.plan_recorded(updated_from.as_ref());
         if self.planned.as_ref().is_some_and(|p| p.is_empty()) {
             return Some(Resumed::Check(tag));
         }
@@ -201,24 +202,25 @@ impl Flow {
     }
 
     /// Plans the recorded choices (after an update, or with the program the
-    /// install script brought), plus every tool the update offers for the
-    /// first time. Reads only.
-    pub fn plan_recorded(&mut self) {
-        self.selection = self.selection_after_update();
+    /// install script brought), plus every tool first offered by a release
+    /// after `updated_from`. Every caller names that release, so none can
+    /// forget it. Reads only.
+    pub fn plan_recorded(&mut self, updated_from: Option<&ReleaseTag>) {
+        self.selection = self.selection_after_update(updated_from);
         self.make_plan();
     }
 
     /// What a run after an update plans: the recorded choices, plus the
     /// default features of every tool that is installed, was never
-    /// recorded and is first offered by a release after the one updated
-    /// from ([`AgentId::new_since`](crate::setup::agents::AgentId::new_since)).
+    /// recorded and is first offered by a release after `updated_from`
+    /// ([`AgentId::new_since`](crate::setup::agents::AgentId::new_since)).
     /// An install made before a tool was supported gets it, as a reviewed
     /// change. Only that update offers it: every later one comes from a
     /// release that knows the tool, so a tool the user switched off is not
     /// offered again.
-    fn selection_after_update(&self) -> Selection {
+    fn selection_after_update(&self, updated_from: Option<&ReleaseTag>) -> Selection {
         let mut selection = self.recorded_selection();
-        let Some(from) = self.deps.restart.updated_from.as_ref() else {
+        let Some(from) = updated_from else {
             return selection;
         };
         let recorded = self.loaded.record.as_ref();
@@ -352,7 +354,7 @@ impl Flow {
             return Next::Restart;
         }
         self.intro = Some(text::updated(tag.as_str()));
-        self.selection = self.selection_after_update();
+        self.selection = self.selection_after_update(self.deps.restart.updated_from.as_ref());
         self.make_plan();
         Next::Review
     }

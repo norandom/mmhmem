@@ -74,7 +74,7 @@ fn zcode_is_the_only_tool_an_update_first_offers() {
     for id in DISPLAY_ORDER {
         let since = id.new_since();
         if id == AgentId::Zcode {
-            assert_eq!(since.as_ref().map(ReleaseTag::as_str), Some("v1.2.1"));
+            assert_eq!(since.as_ref().map(ReleaseTag::as_str), Some("v1.2.2"));
         } else {
             assert_eq!(since, None, "{id:?}");
         }

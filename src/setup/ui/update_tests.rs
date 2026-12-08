@@ -4,6 +4,7 @@
 //! and the install command run again on an installed system.
 
 use super::*;
+use crate::setup::agents::AgentId;
 use crate::setup::release::fixtures::TRUSTED;
 use crate::setup::release_keys::test_keys::public_key;
 use crate::setup::ui::app::{App, Screen};
@@ -384,6 +385,36 @@ fn the_install_command_of_the_same_or_an_older_release_opens_the_menu() {
         &mut Vec::new(),
     );
     assert_eq!(code, None);
+}
+
+/// The installer run again on an install made before ZCode was supported,
+/// with ZCode installed since: it offers ZCode in its review, as reviewed
+/// changes next to the program, and records it (zcode-native-setup
+/// Requirement 8).
+#[test]
+fn the_install_command_of_a_release_that_first_offers_zcode_offers_it() {
+    let temp = tempfile::tempdir().expect("temp");
+    let fx = bootstrapped("v1.2.2", temp.path());
+    std::fs::create_dir_all(fx.home.home().join(".zcode/cli")).unwrap();
+    let mut out = Vec::new();
+    let code = bootstrap(
+        &mut fx.flow(Newest::Unknown),
+        &mut "y\ny\n".as_bytes(),
+        &mut out,
+    );
+    let said = String::from_utf8(out).unwrap();
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains(text::update::PROMPT_UPDATE), "{said}");
+    assert!(said.contains(text::update::PROMPT_APPLY), "{said}");
+    assert!(said.contains("Let ZCode use mmhmem"), "{said}");
+    assert!(said.contains("Tell ZCode how to use"), "{said}");
+    assert!(said.contains("\n✔ ZCode"), "{said}");
+    assert_eq!(std::fs::read(&fx.deps.binary).unwrap(), b"NEW");
+    let stored = fx.deps.store.load().unwrap().unwrap();
+    assert_eq!(stored.release, Some(tag("v1.2.2")));
+    let zcode = stored.agents.get(&AgentId::Zcode).expect("zcode recorded");
+    assert_eq!(zcode.features.len(), 2, "{zcode:?}");
+    assert_eq!(zcode.managed.len(), 2, "{zcode:?}");
 }
 
 #[test]

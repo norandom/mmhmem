@@ -19,9 +19,9 @@ In the full run the eight `setup_cli_*` tests start together as the last
 group and each hashes the 282 MB debug program several times, which is why
 they take longer than alone; all stay well inside nextest's 120 s limit.
 
-With Requirement 8 added (v1.2.1), on the same machine: `cargo nextest run`
-1058 passed, 1 skipped, 0 failed; `cargo clippy --all-targets -- -D
-warnings` exit 0 with and without `--features otel`.
+With Requirement 8 added, on the same machine: `cargo nextest run` 1060
+passed, 1 skipped, 0 failed; `cargo clippy --all-targets -- -D warnings`
+exit 0 with and without `--features otel`.
 
 ### The earlier 120 s timeouts (Task 8), root cause and fix
 
@@ -211,13 +211,25 @@ were kept in a scratch folder; nothing was installed system-wide.
 - **Req 8 (the update offers ZCode).** `flow_update_tests.rs`: the run an
   update from v1.2.0 starts offers an installed, unrecorded ZCode with both
   features as the review's only two changes; confirming writes both files
-  and the record entry. Nothing is offered from v1.2.1, without ZCode
+  and the record entry. Nothing is offered from v1.2.2, without ZCode
   installed, without a release updated from, or for a recorded tool.
   `tests/setup_cli_zcode.rs`
   `an_install_made_before_zcode_is_offered_zcode_by_the_update` runs it with
   the real program over an install that only knew Antigravity, whose
   choices stay as they were. The relaunch arguments (`--updated-from`) are
   covered by the two existing restart tests.
+  - **The install command's own path** (`update::bootstrap`, the one the
+    installer one-liner takes on an installed system): `update_tests.rs`
+    `the_install_command_of_a_release_that_first_offers_zcode_offers_it`,
+    and `tests/setup_cli_zcode.rs`
+    `the_install_command_run_again_offers_zcode_to_an_install_made_before_it`
+    with the real program. v1.2.1 missed this path; replaying the owner's
+    scenario against the published v1.2.1 showed no review. The same
+    replay against the v1.2.2 build (a v1.2.0 install with Antigravity
+    only, ZCode installed afterwards, `setup --bootstrap v1.2.2` started
+    like the install script starts it, in a terminal) lists both ZCode
+    changes, asks once, and ends with `✔ ZCode — mmhmem connected, 10
+    tools` and both files written.
 
 ## Not exercised
 

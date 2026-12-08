@@ -392,14 +392,18 @@ for ZCode, which is the expected shape.
 
 ### Update
 
-The run an update starts (`Flow::resume`, and the same process when no
-restart happens) plans the recorded choices plus every tool that is
-installed, absent from the record and first offered by a release later than
-the one updated from (`AgentId::new_since`: ZCode since v1.2.1), with its
-default features, as a reviewed change. The release updated from travels
-with the restart (`--updated-from <tag>`, internal like `--restarted`).
-Only that update offers the tool: every later one comes from a release that
-knows it, so a tool the user switched off is not offered again.
+Every run that follows an update plans the recorded choices plus every tool
+that is installed, absent from the record and first offered by a release
+later than the one updated from (`AgentId::new_since`: ZCode since v1.2.2),
+with its default features, as a reviewed change. Each caller of
+`Flow::plan_recorded` names that release, so none can forget it: the run
+the restart starts (`Flow::resume`, told by `--updated-from <tag>`, an
+internal argument like `--restarted`), the update that needs no restart,
+and the install command run again on an installed system
+(`update::bootstrap`, which holds the recorded release). v1.2.1 covered
+only the first two. Only that update offers the tool: every later one
+comes from a release that knows it, so a tool the user switched off is not
+offered again.
 
 ### E2E
 

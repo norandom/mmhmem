@@ -149,7 +149,7 @@ including the size caps: at most 500 lines per `src/` file, 80 per function,
   - _Depends: 8, 10_
 
 - [x] 12. The update offers ZCode to existing installs
-  - `AgentId::new_since` (ZCode since v1.2.1); `--updated-from <tag>` with
+  - `AgentId::new_since` (ZCode since v1.2.2); `--updated-from <tag>` with
     the restart; `Flow::selection_after_update`, used by `resume()` and by
     the update that needs no restart.
   - Tests in `flow_update_tests.rs`, the ZCode CLI suite and the argument
@@ -209,9 +209,14 @@ including the size caps: at most 500 lines per `src/` file, 80 per function,
   `installer-e2e.yml` after Antigravity's; 13 offline cases in
   `scripts/test-e2e-harness.ps1`. Run through the harness on Linux:
   `zcode: OK` (see `validation.md`).
-- 12: `AgentId::new_since` (ZCode since v1.2.1); `--updated-from <tag>`
-  passed with the restart; `Flow::selection_after_update`, used by
-  `resume()` and by the update that needs no restart. Found by the owner
-  updating an existing install to v1.2.0: ZCode was installed and detected
-  but never offered. Tests: `flow_update_tests.rs`, the ZCode CLI suite,
-  the argument parsing; the Update sections of the README and the guide.
+- 12: `AgentId::new_since` (ZCode since v1.2.2); `--updated-from <tag>`
+  passed with the restart; `Flow::selection_after_update`, used by every
+  caller of `plan_recorded`: `resume()`, the update without a restart, and
+  the installer's own `update::bootstrap`. Found by the owner updating an
+  existing install to v1.2.0: ZCode was installed and detected but never
+  offered. v1.2.1 (b2f9407) covered only the restart paths; the published
+  installer still did not offer ZCode, found by replaying the owner's
+  scenario with the published binaries. Tests: `flow_update_tests.rs`,
+  `update_tests.rs` (the install command's path), the ZCode CLI suite
+  (both paths with the real program), the argument parsing; the Update
+  sections of the README and the guide.

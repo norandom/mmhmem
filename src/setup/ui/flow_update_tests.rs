@@ -9,7 +9,7 @@ use crate::setup::agents::{AgentId, Feature};
 use crate::setup::ui::fixtures::{Fx, install, tag, with_clis};
 
 /// An installed home (Claude Code, Codex, OpenCode) as the program started
-/// after an update to v1.2.1 sees it. `zcode`: ZCode is installed (found by
+/// after an update to v1.2.2 sees it. `zcode`: ZCode is installed (found by
 /// its `cli` folder). `from`: the release updated from.
 fn resumed(zcode: bool, from: Option<&str>) -> (Fx, Flow) {
     let mut fx = with_clis();
@@ -17,9 +17,9 @@ fn resumed(zcode: bool, from: Option<&str>) -> (Fx, Flow) {
     if zcode {
         std::fs::create_dir_all(fx.home.home().join(".zcode/cli")).unwrap();
     }
-    fx.deps.version = tag("v1.2.1");
+    fx.deps.version = tag("v1.2.2");
     fx.deps.restart = Restart {
-        resumed: Some(tag("v1.2.1")),
+        resumed: Some(tag("v1.2.2")),
         updated_from: from.map(tag),
         ..Restart::default()
     };
@@ -39,7 +39,7 @@ fn summaries(review: &ReviewView) -> Vec<String> {
 #[test]
 fn an_update_from_before_zcode_offers_zcode_with_its_default_features() {
     let (fx, mut flow) = resumed(true, Some("v1.2.0"));
-    assert_eq!(flow.resume(), Some(Resumed::Review(tag("v1.2.1"))));
+    assert_eq!(flow.resume(), Some(Resumed::Review(tag("v1.2.2"))));
     // Only ZCode's two changes: the recorded tools keep their files.
     let listed = summaries(&flow.update_review());
     assert_eq!(listed.len(), 2, "{listed:?}");
@@ -61,25 +61,25 @@ fn an_update_from_before_zcode_offers_zcode_with_its_default_features() {
     assert!(zcode.features[&Feature::Mcp]);
     assert!(zcode.features[&Feature::Instructions]);
     assert_eq!(zcode.managed.len(), 2, "{zcode:?}");
-    assert_eq!(record.release, Some(tag("v1.2.1")));
+    assert_eq!(record.release, Some(tag("v1.2.2")));
 }
 
 #[test]
 fn an_update_from_a_release_that_knows_zcode_offers_nothing_new() {
-    let (_fx, mut flow) = resumed(true, Some("v1.2.1"));
-    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.1"))));
+    let (_fx, mut flow) = resumed(true, Some("v1.2.2"));
+    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.2"))));
 }
 
 #[test]
 fn zcode_that_is_not_installed_is_not_offered() {
     let (_fx, mut flow) = resumed(false, Some("v1.2.0"));
-    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.1"))));
+    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.2"))));
 }
 
 #[test]
 fn a_run_that_updated_from_no_release_offers_nothing_new() {
     let (_fx, mut flow) = resumed(true, None);
-    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.1"))));
+    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.2"))));
 }
 
 #[test]
@@ -88,12 +88,12 @@ fn a_tool_that_is_recorded_is_not_offered_again() {
     let mut fx = with_clis();
     std::fs::create_dir_all(fx.home.home().join(".zcode/cli")).unwrap();
     install(&fx);
-    fx.deps.version = tag("v1.2.1");
+    fx.deps.version = tag("v1.2.2");
     fx.deps.restart = Restart {
-        resumed: Some(tag("v1.2.1")),
+        resumed: Some(tag("v1.2.2")),
         updated_from: Some(tag("v1.2.0")),
         ..Restart::default()
     };
     let mut flow = fx.flow(Newest::Unknown);
-    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.1"))));
+    assert_eq!(flow.resume(), Some(Resumed::Check(tag("v1.2.2"))));
 }

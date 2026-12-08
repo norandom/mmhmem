@@ -134,7 +134,7 @@ It shows the installed and the newest version, asks once, then downloads the
 new release, checks its signature and checksum, and keeps your tools and
 choices. If the new version needs to change files in your tools, it lists
 them and asks first; otherwise it only checks your tools. A tool that the new
-version supports for the first time, such as ZCode in v1.2.1, is listed there
+version supports for the first time, such as ZCode in v1.2.2, is listed there
 too, switched on with the standard choices. Start new agent sessions
 afterwards.
 

@@ -273,8 +273,10 @@ pub fn session(
 }
 
 /// The install command on an installed system brought a newer release:
-/// asks once, then installs it with the recorded choices. `None` when this
-/// run is not such a run, so the normal menu opens.
+/// asks once, then installs it with the recorded choices and every tool
+/// that is installed, was never recorded and is first offered by a release
+/// after the recorded one (as reviewed changes). `None` when this run is
+/// not such a run, so the normal menu opens.
 pub fn bootstrap(flow: &mut Flow, input: &mut dyn BufRead, out: &mut dyn Write) -> Option<i32> {
     let (recorded, brought) = flow.bootstrap_offer()?;
     let mut p = Prompt { input, out };
@@ -285,7 +287,7 @@ pub fn bootstrap(flow: &mut Flow, input: &mut dyn BufRead, out: &mut dyn Write) 
         p.say(text::update::NOTHING_CHANGED);
         return Some(EXIT_CANCELLED);
     }
-    flow.plan_recorded();
+    flow.plan_recorded(Some(&recorded));
     // A no here leaves even the program as it was.
     Some(finish(flow, &mut p, brought.as_str(), None))
 }

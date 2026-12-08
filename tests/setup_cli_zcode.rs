@@ -526,9 +526,9 @@ fn an_install_made_before_zcode_is_offered_zcode_by_the_update() {
     let before = home.record();
     assert!(before["agents"].get("zcode").is_none(), "{before}");
     let kept = before["agents"]["antigravity"]["features"].clone();
-    // ZCode is installed later; the update to v1.2.1 starts its run.
+    // ZCode is installed later; the update to v1.2.2 starts its run.
     std::fs::create_dir_all(home.path(".zcode/cli")).unwrap();
-    let offered = ReleaseTag::try_from("v1.2.1".to_owned()).unwrap();
+    let offered = ReleaseTag::try_from("v1.2.2".to_owned()).unwrap();
     let mut deps = home.deps();
     deps.restart.resumed = Some(offered.clone());
     deps.restart.updated_from = Some(ReleaseTag::try_from("v1.2.0".to_owned()).unwrap());
@@ -562,5 +562,58 @@ fn an_install_made_before_zcode_is_offered_zcode_by_the_update() {
             .unwrap()
             .len(),
         2
+    );
+}
+
+/// The install command run again on an install made before ZCode was
+/// supported, with ZCode installed since: the path the install script
+/// takes on an installed system (it asks to update and plans in the same
+/// process). ZCode is offered in the review, and only ZCode's files change
+/// (Requirement 8).
+#[test]
+fn the_install_command_run_again_offers_zcode_to_an_install_made_before_it() {
+    // An earlier release installed Antigravity only.
+    let home = Home::bare();
+    std::fs::create_dir_all(home.path(".gemini/antigravity-cli")).unwrap();
+    let mut deps = home.deps();
+    deps.version = ReleaseTag::try_from("v1.2.0".to_owned()).unwrap();
+    let mut flow = Flow::load(deps);
+    flow.set_newest(Newest::Unknown);
+    let mut out = Vec::new();
+    let code = run_default(&mut flow, &mut out);
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&out));
+    let before = home.record();
+    assert!(before["agents"].get("zcode").is_none(), "{before}");
+    assert_eq!(before["release"], "v1.2.0");
+
+    // ZCode is installed later; the installer of v1.2.2 runs again and is
+    // answered yes twice (update, apply).
+    std::fs::create_dir_all(home.path(".zcode/cli")).unwrap();
+    let mut deps = home.deps();
+    deps.version = ReleaseTag::try_from("v1.2.2".to_owned()).unwrap();
+    let mut flow = Flow::load(deps);
+    flow.set_newest(Newest::Unknown);
+    let mut input = b"y\ny\n".as_slice();
+    let mut out = Vec::new();
+    let code = mmhmem::setup::ui::update::bootstrap(&mut flow, &mut input, &mut out);
+    let said = String::from_utf8(out).unwrap();
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("mmhmem v1.2.0 is set up. This installer has v1.2.2."),
+        "{said}"
+    );
+    assert!(said.contains("+ Let ZCode use mmhmem"), "{said}");
+    assert!(
+        said.contains("+ Tell ZCode how to use the shared memory"),
+        "{said}"
+    );
+    assert!(said.contains("ZCode: 2 change(s) made."), "{said}");
+    assert!(said.lines().any(|l| l.starts_with("✔ ZCode")), "{said}");
+    assert_installed(&home, true);
+    let after = home.record();
+    assert_eq!(after["release"], "v1.2.2");
+    assert_eq!(
+        after["agents"]["antigravity"]["features"],
+        before["agents"]["antigravity"]["features"]
     );
 }
