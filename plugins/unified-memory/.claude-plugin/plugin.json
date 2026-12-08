@@ -1,6 +1,6 @@
 {
   "name": "unified-memory",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Read files, optimize tokens, and resume/checkpoint work with mmhmem.",
   "author": {
     "name": "norandom",
