@@ -148,6 +148,17 @@ including the size caps: at most 500 lines per `src/` file, 80 per function,
   - _Requirements: 1.1, 2.1, 5.1, 5.3_
   - _Depends: 8, 10_
 
+- [x] 12. The update offers ZCode to existing installs
+  - `AgentId::new_since` (ZCode since v1.2.1); `--updated-from <tag>` with
+    the restart; `Flow::selection_after_update`, used by `resume()` and by
+    the update that needs no restart.
+  - Tests in `flow_update_tests.rs`, the ZCode CLI suite and the argument
+    parsing; the Update sections of the README and the guide.
+  - Done when the run an update starts offers an installed, unrecorded
+    ZCode with its default features and nothing else changes.
+  - _Requirements: 8_
+  - _Depends: 11_
+
 ## Implementation Notes
 
 - 1: `research.md` cites ZCode 4.2.0 runtime functions and its bundled
@@ -198,3 +209,9 @@ including the size caps: at most 500 lines per `src/` file, 80 per function,
   `installer-e2e.yml` after Antigravity's; 13 offline cases in
   `scripts/test-e2e-harness.ps1`. Run through the harness on Linux:
   `zcode: OK` (see `validation.md`).
+- 12: `AgentId::new_since` (ZCode since v1.2.1); `--updated-from <tag>`
+  passed with the restart; `Flow::selection_after_update`, used by
+  `resume()` and by the update that needs no restart. Found by the owner
+  updating an existing install to v1.2.0: ZCode was installed and detected
+  but never offered. Tests: `flow_update_tests.rs`, the ZCode CLI suite,
+  the argument parsing; the Update sections of the README and the guide.

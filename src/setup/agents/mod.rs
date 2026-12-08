@@ -29,7 +29,9 @@ use std::path::{Path, PathBuf};
 
 use crate::setup::adopt::agent_label;
 use crate::setup::plan::Change;
-use crate::setup::record::{CheckDetail, CheckResult, InstallRecord, LastCheck, UtcTimestamp};
+use crate::setup::record::{
+    CheckDetail, CheckResult, InstallRecord, LastCheck, ReleaseTag, UtcTimestamp,
+};
 
 pub mod antigravity;
 pub mod claude_code;
@@ -104,6 +106,16 @@ impl AgentId {
             .iter()
             .position(|id| *id == self)
             .unwrap_or(DISPLAY_ORDER.len())
+    }
+
+    /// The first release whose update offers this tool to an install made
+    /// before it, with its default features and as a reviewed change (see
+    /// `Flow::resume`); `None` for a tool every release knows.
+    pub fn new_since(self) -> Option<ReleaseTag> {
+        match self {
+            Self::Zcode => ReleaseTag::try_from("v1.2.1".to_owned()).ok(),
+            _ => None,
+        }
     }
 }
 

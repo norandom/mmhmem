@@ -130,3 +130,26 @@ setup screens, I want the ZCode text to match what setup does.
 2. When setup finishes for ZCode, the only step left for the user shall be to start a new ZCode session.
 3. The project's recorded agent facts shall state the confirmed ZCode settings locations and server-entry rules with their sources and the version they were confirmed against.
 4. The manual example the installation guide points to for ZCode shall be a valid settings file content for that file.
+
+### Requirement 8: Existing installs are offered ZCode by the update
+
+**Objective:** As a user with mmhmem already set up from an earlier release,
+I want the update to a release that supports ZCode to offer ZCode to me, so
+that I do not have to know to look for it.
+
+#### Acceptance Criteria
+
+1. When the run an update starts finds a tool that is installed on this
+   computer, is not in the install record and is first offered by a release
+   later than the one updated from, then it shall plan that tool with its
+   default features and show the changes in the review.
+2. The recorded tools shall keep their recorded choices; nothing else shall
+   change.
+3. A tool that is recorded, not installed, or already known by the release
+   updated from shall not be offered.
+4. The README and the installation guide shall say that the update offers a
+   tool the new version supports for the first time.
+
+_Added on 2026-12-08 after the owner updated an existing install to v1.2.0:
+the update kept the recorded tools only, so ZCode, installed and detected,
+was never offered._

@@ -390,6 +390,17 @@ for ZCode, which is the expected shape.
 - `registry_tests.rs`, `text_tests.rs`: ZCode is listed.
 - Menu snapshots: one more line for ZCode on the home and tools screens.
 
+### Update
+
+The run an update starts (`Flow::resume`, and the same process when no
+restart happens) plans the recorded choices plus every tool that is
+installed, absent from the record and first offered by a release later than
+the one updated from (`AgentId::new_since`: ZCode since v1.2.1), with its
+default features, as a reviewed change. The release updated from travels
+with the restart (`--updated-from <tag>`, internal like `--restarted`).
+Only that update offers the tool: every later one comes from a release that
+knows it, so a tool the user switched off is not offered again.
+
 ### E2E
 
 Extended. `scripts/e2e-scenarios.ps1` has a `zcode` phase

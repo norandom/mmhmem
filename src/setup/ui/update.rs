@@ -53,6 +53,8 @@ pub struct UpdateArgs {
     /// Started by the previous program right after it updated itself
     /// (`--restarted <tag>`).
     pub restarted: Option<String>,
+    /// With `--restarted`: the release updated from (`--updated-from <tag>`).
+    pub updated_from: Option<String>,
 }
 
 impl UpdateArgs {
@@ -65,6 +67,7 @@ impl UpdateArgs {
         Ok(Self {
             release_dir: setup.release_dir,
             restarted: setup.restarted,
+            updated_from: setup.updated_from,
         })
     }
 
@@ -73,6 +76,7 @@ impl UpdateArgs {
             bootstrap: None,
             release_dir: self.release_dir.clone(),
             restarted: self.restarted.clone(),
+            updated_from: self.updated_from.clone(),
         }
     }
 }

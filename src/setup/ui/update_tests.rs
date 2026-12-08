@@ -37,12 +37,15 @@ fn updating(dir: &std::path::Path) -> (Fx, crate::setup::ui::fixtures::Starts) {
     (fx, seen)
 }
 
-/// `fx` as the program started after the update to v9.9.9 sees it.
+/// `fx` as the program started after the update to v9.9.9 sees it, with the
+/// arguments the previous run gave it (`update --restarted v9.9.9
+/// --updated-from v0.4.1`).
 fn restarted(fx: &mut Fx) -> Flow {
     fx.deps.version = tag("v9.9.9");
     fx.deps.restart = Restart {
         command: Command::Update,
         resumed: Some(tag("v9.9.9")),
+        updated_from: Some(tag("v0.4.1")),
         ..Restart::default()
     };
     fx.flow(Newest::Unknown)
@@ -55,9 +58,18 @@ fn opencode_json(fx: &Fx) -> std::path::PathBuf {
 
 #[test]
 fn parses_only_the_internal_arguments() {
-    let a = UpdateArgs::parse(&v(&["--release-dir", "d", "--restarted", "v1.0.0"])).unwrap();
+    let a = UpdateArgs::parse(&v(&[
+        "--release-dir",
+        "d",
+        "--restarted",
+        "v1.0.0",
+        "--updated-from",
+        "v0.9.9",
+    ]))
+    .unwrap();
     assert_eq!(a.release_dir, Some(PathBuf::from("d")));
     assert_eq!(a.restarted.as_deref(), Some("v1.0.0"));
+    assert_eq!(a.updated_from.as_deref(), Some("v0.9.9"));
     assert_eq!(UpdateArgs::parse(&[]).unwrap(), UpdateArgs::default());
     let bootstrap = UpdateArgs::parse(&v(&["--bootstrap", "v1.0.0"]));
     assert_eq!(bootstrap, Err("--bootstrap".into()));
@@ -192,7 +204,16 @@ fn accept_update(fx: &Fx, seen: &crate::setup::ui::fixtures::Starts) {
     assert_eq!(std::fs::read(&fx.deps.binary).unwrap(), b"NEW PROGRAM");
     let starts = seen.lock().unwrap().clone();
     assert_eq!(starts.len(), 1);
-    assert_eq!(starts[0].args, v(&["update", "--restarted", "v9.9.9"]));
+    assert_eq!(
+        starts[0].args,
+        v(&[
+            "update",
+            "--restarted",
+            "v9.9.9",
+            "--updated-from",
+            "v0.4.1"
+        ])
+    );
 }
 
 #[test]

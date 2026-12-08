@@ -70,6 +70,18 @@ fn home_with_overrides() -> TestHome {
 }
 
 #[test]
+fn zcode_is_the_only_tool_an_update_first_offers() {
+    for id in DISPLAY_ORDER {
+        let since = id.new_since();
+        if id == AgentId::Zcode {
+            assert_eq!(since.as_ref().map(ReleaseTag::as_str), Some("v1.2.1"));
+        } else {
+            assert_eq!(since, None, "{id:?}");
+        }
+    }
+}
+
+#[test]
 fn an_adopted_install_replans_to_zero_changes_for_every_agent() {
     let home = home_with_overrides();
     let binary = home.bin().join("mmhmem.exe");

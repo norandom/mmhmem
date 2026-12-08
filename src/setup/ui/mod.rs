@@ -56,6 +56,10 @@ pub struct SetupArgs {
     /// choices, review only if they change anything, and never restart
     /// again.
     pub restarted: Option<String>,
+    /// With `--restarted`: the release the previous run updated from
+    /// (`--updated-from <tag>`), so that the tools a later release offers
+    /// for the first time are planned too.
+    pub updated_from: Option<String>,
 }
 
 /// How the setup talks to the user.
@@ -81,6 +85,7 @@ impl SetupArgs {
                 ("--bootstrap", Some(v)) => out.bootstrap = Some(v.clone()),
                 ("--release-dir", Some(v)) => out.release_dir = Some(PathBuf::from(v)),
                 ("--restarted", Some(v)) => out.restarted = Some(v.clone()),
+                ("--updated-from", Some(v)) => out.updated_from = Some(v.clone()),
                 _ => return Err(arg.clone()),
             }
         }
@@ -268,6 +273,10 @@ fn restart_of(args: &SetupArgs) -> Restart {
         .restarted
         .clone()
         .and_then(|t| ReleaseTag::try_from(t).ok());
+    let updated_from = args
+        .updated_from
+        .clone()
+        .and_then(|t| ReleaseTag::try_from(t).ok());
     Restart {
         exec: args
             .restarted
@@ -275,6 +284,7 @@ fn restart_of(args: &SetupArgs) -> Restart {
             .then(|| Arc::new(flow::spawn) as flow::Exec),
         args: again,
         resumed,
+        updated_from,
         ..Restart::default()
     }
 }
@@ -318,6 +328,13 @@ mod tests {
         assert_eq!(
             SetupArgs::parse(&v(&["--restarted"])),
             Err("--restarted".into())
+        );
+        let both =
+            SetupArgs::parse(&v(&["--restarted", "v9.9.9", "--updated-from", "v9.8.8"])).unwrap();
+        assert_eq!(both.updated_from.as_deref(), Some("v9.8.8"));
+        assert_eq!(
+            SetupArgs::parse(&v(&["--updated-from"])),
+            Err("--updated-from".into())
         );
     }
 

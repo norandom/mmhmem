@@ -293,19 +293,29 @@ fn after_an_update_the_new_program_is_started_and_only_checks_when_nothing_chang
     assert_eq!(std::fs::read(&fx.deps.binary).unwrap(), b"NEW PROGRAM");
     let want = Relaunch {
         program: fx.deps.binary.clone(),
-        args: ["setup", "--release-dir", "R", "--restarted", "v9.9.9"]
-            .map(String::from)
-            .to_vec(),
+        args: [
+            "setup",
+            "--release-dir",
+            "R",
+            "--restarted",
+            "v9.9.9",
+            "--updated-from",
+            "v0.4.1",
+        ]
+        .map(String::from)
+        .to_vec(),
     };
     assert_eq!(flow.relaunch(), Some(want.clone()));
     assert_eq!(flow.restart_now(), Some(Ok(7)));
     assert_eq!(*seen.lock().unwrap(), [want]);
     assert_eq!(flow.exit_code(), EXIT_CANCELLED, "nothing confirmed here");
 
-    // The restarted program: the same choices plan no change, so it skips
-    // the review, only checks, and never restarts again.
+    // The restarted program, started with the arguments above: the same
+    // choices plan no change, so it skips the review, only checks, and
+    // never restarts again.
     fx.deps.restart = Restart {
         resumed: Some(tag("v9.9.9")),
+        updated_from: Some(tag("v0.4.1")),
         ..Restart::default()
     };
     let before = fx.digest();

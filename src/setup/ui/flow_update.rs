@@ -10,9 +10,11 @@
 //!    shown.
 //! 3. The record gets the new program's hash and the release tag at once
 //!    (the program is already replaced), then every agent is planned again
-//!    with the recorded choices and the Review screen shows what changes.
-//!    Confirming applies and checks as usual; an empty review says
-//!    "Everything is current".
+//!    with the recorded choices, plus every tool the update offers for the
+//!    first time (installed, never recorded, first offered by a release
+//!    after the one updated from: `AgentId::new_since`), and the Review
+//!    screen shows what changes. Confirming applies and checks as usual;
+//!    an empty review says "Everything is current".
 //!
 //! **Restart into the new program.** The running program still carries the
 //! previous release's files (skills, commands, hooks), so after a
@@ -44,6 +46,7 @@ use std::sync::Arc;
 
 use super::home::is_newer;
 use super::{Confirmed, Flow, Next, ReviewView, text};
+use crate::setup::agents::{Detection, Selection};
 use crate::setup::download_line;
 use crate::setup::record::{BinaryInfo, InstallRecord, ReleaseTag, Target};
 use crate::setup::release::{self, LocalRelease, ReleaseSource};
@@ -129,6 +132,11 @@ pub struct Restart {
     pub args: Vec<String>,
     /// In the restarted run: the release the previous run updated to.
     pub resumed: Option<ReleaseTag>,
+    /// In the restarted run: the release it updated from. A tool that is
+    /// installed, was never recorded and is first offered by a release
+    /// after it is planned with its default features
+    /// ([`AgentId::new_since`]).
+    pub updated_from: Option<ReleaseTag>,
 }
 
 /// The new program and its arguments.
@@ -158,6 +166,9 @@ impl Flow {
         let mut args = vec![self.deps.restart.command.name().to_owned()];
         args.extend(self.deps.restart.args.iter().cloned());
         args.extend(["--restarted".to_owned(), tag.as_str().to_owned()]);
+        if let Some(from) = &self.deps.restart.updated_from {
+            args.extend(["--updated-from".to_owned(), from.as_str().to_owned()]);
+        }
         Some(Relaunch {
             program: self.deps.binary.clone(),
             args,
@@ -174,10 +185,11 @@ impl Flow {
     }
 
     /// In the run started after an update: plans the recorded choices with
-    /// this program's files. [`Resumed::Review`] when that changes
-    /// anything (the review intro says the program was updated),
-    /// [`Resumed::Check`] when not; `None` (and nothing done) in any other
-    /// run.
+    /// this program's files, plus every tool this update offers for the
+    /// first time ([`Flow::selection_after_update`]). [`Resumed::Review`]
+    /// when that changes anything (the review intro says the program was
+    /// updated), [`Resumed::Check`] when not; `None` (and nothing done) in
+    /// any other run.
     pub fn resume(&mut self) -> Option<Resumed> {
         let tag = self.deps.restart.resumed.take()?;
         self.plan_recorded();
@@ -189,10 +201,43 @@ impl Flow {
     }
 
     /// Plans the recorded choices (after an update, or with the program the
-    /// install script brought). Reads only.
+    /// install script brought), plus every tool the update offers for the
+    /// first time. Reads only.
     pub fn plan_recorded(&mut self) {
-        self.selection = self.recorded_selection();
+        self.selection = self.selection_after_update();
         self.make_plan();
+    }
+
+    /// What a run after an update plans: the recorded choices, plus the
+    /// default features of every tool that is installed, was never
+    /// recorded and is first offered by a release after the one updated
+    /// from ([`AgentId::new_since`](crate::setup::agents::AgentId::new_since)).
+    /// An install made before a tool was supported gets it, as a reviewed
+    /// change. Only that update offers it: every later one comes from a
+    /// release that knows the tool, so a tool the user switched off is not
+    /// offered again.
+    fn selection_after_update(&self) -> Selection {
+        let mut selection = self.recorded_selection();
+        let Some(from) = self.deps.restart.updated_from.as_ref() else {
+            return selection;
+        };
+        let recorded = self.loaded.record.as_ref();
+        for agent in self.registry().agents() {
+            let id = agent.id();
+            let Some(since) = id.new_since() else {
+                continue;
+            };
+            if !is_newer(&since, from) || !self.detection(id).is_some_and(Detection::is_found) {
+                continue;
+            }
+            if recorded.is_some_and(|r| r.agents.contains_key(&id)) {
+                continue;
+            }
+            for feature in agent.default_features() {
+                selection.select(id, feature);
+            }
+        }
+        selection
     }
 
     /// The review of an update without the program copy the user already
@@ -286,6 +331,7 @@ impl Flow {
             }
         };
         let mut record = self.loaded.record.clone().unwrap_or_default();
+        let updated_from = record.release.clone();
         record_update(&mut record, &installed);
         if let Err(e) = self.deps.store.save(&record) {
             self.loaded.notes.push(self.tidy(&e.to_string()));
@@ -298,12 +344,15 @@ impl Flow {
         self.deps.version = tag.clone();
         // The new program is in place; nothing else may overwrite it.
         self.deps.install_from = None;
+        // A tool first offered by a release after the one updated from is
+        // planned now, or by the restarted run.
+        self.deps.restart.updated_from = updated_from.filter(|from| *from != *tag);
         if self.deps.restart.exec.is_some() && !same_release {
             self.relaunch = Some(tag.clone());
             return Next::Restart;
         }
         self.intro = Some(text::updated(tag.as_str()));
-        self.selection = self.recorded_selection();
+        self.selection = self.selection_after_update();
         self.make_plan();
         Next::Review
     }

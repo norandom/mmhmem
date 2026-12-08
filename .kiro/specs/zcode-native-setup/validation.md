@@ -19,6 +19,10 @@ In the full run the eight `setup_cli_*` tests start together as the last
 group and each hashes the 282 MB debug program several times, which is why
 they take longer than alone; all stay well inside nextest's 120 s limit.
 
+With Requirement 8 added (v1.2.1), on the same machine: `cargo nextest run`
+1058 passed, 1 skipped, 0 failed; `cargo clippy --all-targets -- -D
+warnings` exit 0 with and without `--features otel`.
+
 ### The earlier 120 s timeouts (Task 8), root cause and fix
 
 Before the fix, all 5 `setup_cli_zcode` tests and the 3 pre-existing
@@ -204,6 +208,16 @@ were kept in a scratch folder; nothing was installed system-wide.
   example parses as valid JSON with only schema keys. `research.md` records
   the ZCode 4.2.0 facts with sources (7.3). Live setup output ends with
   `ZCode: start a new session.`
+- **Req 8 (the update offers ZCode).** `flow_update_tests.rs`: the run an
+  update from v1.2.0 starts offers an installed, unrecorded ZCode with both
+  features as the review's only two changes; confirming writes both files
+  and the record entry. Nothing is offered from v1.2.1, without ZCode
+  installed, without a release updated from, or for a recorded tool.
+  `tests/setup_cli_zcode.rs`
+  `an_install_made_before_zcode_is_offered_zcode_by_the_update` runs it with
+  the real program over an install that only knew Antigravity, whose
+  choices stay as they were. The relaunch arguments (`--updated-from`) are
+  covered by the two existing restart tests.
 
 ## Not exercised
 

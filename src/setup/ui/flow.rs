@@ -426,3 +426,7 @@ mod tests;
 #[cfg(test)]
 #[path = "flow_install_tests.rs"]
 mod install_tests;
+
+#[cfg(test)]
+#[path = "flow_update_tests.rs"]
+mod update_tests;

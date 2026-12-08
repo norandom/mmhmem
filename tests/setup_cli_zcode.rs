@@ -27,7 +27,7 @@ use mmhmem::setup::check::{McpCheck, Registration};
 use mmhmem::setup::record::{Os, RecordStore, ReleaseTag, UtcTimestamp};
 use mmhmem::setup::ui::fallback::run_default;
 use mmhmem::setup::ui::flow::{
-    Confirmed, Deps, Flow, HomeAction, Newest, Next, Progress, Releases, Restart,
+    Confirmed, Deps, Flow, HomeAction, Newest, Next, Progress, Releases, Restart, Resumed,
 };
 use mmhmem::setup::user_path::NoUserPath;
 use serde_json::{Value, json};
@@ -109,6 +109,13 @@ struct Home {
 impl Home {
     /// A home where ZCode is installed (its `cli` folder) and nothing else is.
     fn new() -> Self {
+        let home = Self::bare();
+        std::fs::create_dir_all(home.path(".zcode/cli")).unwrap();
+        home
+    }
+
+    /// An empty home: no tool is installed.
+    fn bare() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let home = Self {
             dir,
@@ -117,7 +124,6 @@ impl Home {
         for folder in [home.home(), home.bin(), home.data()] {
             std::fs::create_dir_all(folder).unwrap();
         }
-        std::fs::create_dir_all(home.path(".zcode/cli")).unwrap();
         home
     }
 
@@ -504,4 +510,57 @@ fn removing_mmhmem_takes_out_both_entries_and_leaves_the_rest_byte_identical() {
     assert_eq!(home.read(NOTES), USER_NOTES);
     assert_eq!(home.store().load().unwrap(), None);
     assert!(!home.binary().exists());
+}
+
+/// An install made before a release supported ZCode, ZCode installed
+/// afterwards, then the update to that release: the run the update starts
+/// offers ZCode with its default features, as a reviewed change, and only
+/// ZCode's files change (Requirement 8).
+#[test]
+fn an_install_made_before_zcode_is_offered_zcode_by_the_update() {
+    // Before: Antigravity only (found by its CLI data folder); no ZCode.
+    let home = Home::bare();
+    std::fs::create_dir_all(home.path(".gemini/antigravity-cli")).unwrap();
+    let (code, output) = home.setup();
+    assert_eq!(code, 0, "{output}");
+    let before = home.record();
+    assert!(before["agents"].get("zcode").is_none(), "{before}");
+    let kept = before["agents"]["antigravity"]["features"].clone();
+    // ZCode is installed later; the update to v1.2.1 starts its run.
+    std::fs::create_dir_all(home.path(".zcode/cli")).unwrap();
+    let offered = ReleaseTag::try_from("v1.2.1".to_owned()).unwrap();
+    let mut deps = home.deps();
+    deps.restart.resumed = Some(offered.clone());
+    deps.restart.updated_from = Some(ReleaseTag::try_from("v1.2.0".to_owned()).unwrap());
+    let mut flow = Flow::load(deps);
+    assert_eq!(flow.resume(), Some(Resumed::Review(offered)));
+    let review: Vec<String> = flow
+        .update_review()
+        .groups
+        .iter()
+        .flat_map(|g| g.items.iter().map(|i| i.summary.clone()))
+        .collect();
+    assert_eq!(review.len(), 2, "{review:?}");
+    assert!(review[0].starts_with("Let ZCode use mmhmem"), "{review:?}");
+    assert!(review[1].starts_with("Tell ZCode how to use"), "{review:?}");
+    assert_eq!(flow.confirm(), Confirmed::Done);
+    let progress = flow.progress().unwrap();
+    assert_eq!(progress.code, 0, "{progress:#?}");
+    let lines = progress.all_lines();
+    assert!(
+        lines.contains(&"ZCode: 2 change(s) made.".to_owned()),
+        "{lines:?}"
+    );
+    assert!(lines.iter().any(|l| l.starts_with("✔ ZCode")), "{lines:?}");
+    assert_installed(&home, true);
+    // Antigravity's recorded choices are kept as they were.
+    let after = home.record();
+    assert_eq!(after["agents"]["antigravity"]["features"], kept);
+    assert_eq!(
+        after["agents"]["antigravity"]["managed"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
 }
