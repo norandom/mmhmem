@@ -1,10 +1,13 @@
 //! The agents and features screens (task 6.2, design.md §7; Requirements
 //! 4.4 and 4.5): one checkbox per detected agent, undetected agents listed
 //! with their reason, a Claude Desktop profile choice when there are
-//! several, and per agent the features with one-line explanations. The
-//! required feature and the read-routing hook are on by default (the owner's
-//! choice, 2026-11-06); the worker model line shows "(configured)" when one
-//! is set up, else it is a toggle whose setup comes in a later step.
+//! several, and per agent the features with one-line explanations. Each
+//! agent's own default features
+//! ([`Agent::default_features`](crate::setup::agents::Agent::default_features):
+//! shared memory and, where the agent has one, the read-routing hook — the
+//! owner's choice, 2026-11-06) are on by default; the worker model line shows
+//! "(configured)" when one is set up, else it is a toggle whose setup comes
+//! in a later step.
 
 use std::path::PathBuf;
 
@@ -121,16 +124,15 @@ impl Flow {
         }
     }
 
-    /// Selects an agent's default features: the required one, and the
-    /// read-routing hook where the agent has one.
+    /// Selects the agent's default features ([`Agent::default_features`]).
     fn select_defaults(&mut self, agent: AgentId) {
-        self.selection.select(agent, Feature::Mcp);
-        let has_hook = self
+        let defaults = self
             .registry()
             .get(agent)
-            .is_some_and(|a| a.features().contains(&Feature::ReadHook));
-        if has_hook {
-            self.selection.select(agent, Feature::ReadHook);
+            .map(|a| a.default_features())
+            .unwrap_or_default();
+        for feature in defaults {
+            self.selection.select(agent, feature);
         }
     }
 

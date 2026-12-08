@@ -48,9 +48,9 @@ and macOS systems.
 terminal that cannot draw one it asks numbered questions instead. Without
 any terminal it uses the standard choices and says so.
 
-1. **Tools**: Claude Code, Codex, OpenCode, Claude Desktop and Antigravity.
-   The ones found on your computer are ticked. If Claude Desktop has more
-   than one profile, setup asks which one to use.
+1. **Tools**: Claude Code, Codex, OpenCode, Claude Desktop, Antigravity and
+   ZCode. The ones found on your computer are ticked. If Claude Desktop has
+   more than one profile, setup asks which one to use.
 2. **Features** per tool:
    - shared memory (required): registers mmhmem with the tool;
    - read-routing hook (on by default), see [below](#read-routing-hook);
@@ -71,8 +71,9 @@ After applying, setup starts mmhmem exactly as each tool's configuration
 starts it, lists its tools and calls the read-only `status` tool. It then
 asks each tool's own command (`claude mcp get mmhmem`, `codex mcp list`,
 `opencode mcp list`, `agy mcp list`) whether it sees mmhmem, and, with the
-read-routing hook on, runs a sample read through it. Each tool gets a pass
-or a plain reason and what you can do about it.
+read-routing hook on, runs a sample read through it. ZCode has no command
+that lists its servers: there setup reads only the settings file and says
+so. Each tool gets a pass or a plain reason and what you can do about it.
 
 ### Next steps per tool
 
@@ -88,14 +89,22 @@ or a plain reason and what you can do about it.
   read-routing hook in `~/.gemini/config/hooks.json`, the files the
   Antigravity CLI (`agy`) and IDE read. Without `agy` on your `PATH`, the
   check reads the server file only and says so.
+- **ZCode**: start a new session. Setup configures ZCode itself: mmhmem's
+  server entry in `~/.zcode/cli/config.json` and its instructions in
+  `~/.zcode/AGENTS.md`. ZCode offers only these two; the instructions are
+  on by default because ZCode has no read-routing hook yet. ZCode reads
+  `~/.agents/mcp.json` only while `~/.zcode/cli/config.json` lists no
+  server. If that file lists servers, setup skips ZCode and says so: add a
+  server in ZCode's settings first, then run setup again.
 
 ## Read-routing hook
 
 The read-routing hook sends reads of 150 lines or more (whole files, or line
 ranges that large; `SHUNT_MIN_LINES`) to `smart_read`, so the agent gets a
 cached summary instead of the full file. Smaller ranges pass. It is on by
-default for Claude Code, Codex, OpenCode and Antigravity. Untick it on the
-features screen if you do not want it.
+default for Claude Code, Codex, OpenCode and Antigravity; ZCode has no hook
+and gets the agent instructions instead. Untick it on the features screen
+if you do not want it.
 
 It needs a worker model to make summaries. Without one it stays inactive and
 setup says so; memory and targeted reads still work. See
@@ -196,7 +205,8 @@ Windows installer; WSL is not an install target.
 
 For manual local registrations, use [Claude Code's stdio command](../deploy/examples/claude-code.md),
 [OpenCode](../deploy/examples/opencode-local.json), [Antigravity](../deploy/examples/antigravity-mcp_config-local.json)
-(for `~/.gemini/config/mcp_config.json`) or the local section of [Claude Desktop](../deploy/examples/claude-desktop.md).
+(for `~/.gemini/config/mcp_config.json`), [ZCode](../deploy/examples/zcode-config.json)
+(for `~/.zcode/cli/config.json`) or the local section of [Claude Desktop](../deploy/examples/claude-desktop.md).
 The [playbook guide](../deploy/skills/unified-memory/README.md) lists per-agent paths.
 
 Setup installs the memory guide as a standalone skill. To manage it as a

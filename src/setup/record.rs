@@ -118,6 +118,8 @@ pub enum AgentId {
     OpenCode,
     /// Antigravity (the `agy` CLI and the IDE).
     Antigravity,
+    /// ZCode (the Z.ai coding agent; zcode-native-setup).
+    Zcode,
 }
 
 /// A feature the user can switch on per agent.

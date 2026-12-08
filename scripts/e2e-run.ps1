@@ -40,7 +40,8 @@ Phases (harness, task 8.1):
                       irm <url>/install.ps1 | iex
                     in the isolated environment of home/ (default path,
                     amended Requirement 4.9: the bootstrap passes --bootstrap)
-  assert-installed  for -Run (install, default; menu-install; antigravity):
+  assert-installed  for -Run (install, default; menu-install; antigravity;
+                     zcode):
                     exit 0, install record and program in place, every
                     agent's check passed with its own CLI
                     (agent_command=pass), and every seeded file not managed
@@ -52,7 +53,7 @@ Phases (harness, task 8.1):
 Scenarios (task 8.2, scripts/e2e-scenarios.ps1, which describes each):
   pty-selftest cancel-at-review download-404 bad-hash rerun remove
   menu-install install-old bad-signature update update-command invalid-config
-  antigravity
+  antigravity zcode
 
 Published release (task 9.2, scripts/e2e-published.ps1, which describes each;
 .github/workflows/published-install.yml): published-release -Tag <latest>,
@@ -74,7 +75,7 @@ param(
     [Parameter(Mandatory=$true)]
     [ValidateSet('keygen','release','seed','serve','install','assert-installed','compare-seed','stop',
         'pty-selftest','menu-install','rerun','install-old','update','update-command','remove','cancel-at-review',
-        'download-404','bad-hash','bad-signature','invalid-config','antigravity','agent-diagnostics',
+        'download-404','bad-hash','bad-signature','invalid-config','antigravity','zcode','agent-diagnostics',
         'published-release','published-install','assert-published')]
     [string]$Phase,
     [string]$WorkDir,
@@ -85,7 +86,7 @@ param(
     [string[]]$AllowChanged=@(),
     [ValidateSet('current','old','badsig')]
     [string]$Role='current',
-    [ValidateSet('install','menu-install','antigravity','published-install')]
+    [ValidateSet('install','menu-install','antigravity','zcode','published-install')]
     [string]$Run='install',
     [switch]$BreakHash,
     [int]$TimeoutSeconds=900
@@ -637,7 +638,7 @@ function Restore-UserPath {
 # home cannot isolate (on Windows the user PATH lives in HKCU). They run only
 # on a disposable CI runner, or when a maintainer explicitly opts in.
 $machinePhases = @('install','menu-install','rerun','install-old','update','update-command','remove','cancel-at-review',
-    'download-404','bad-hash','bad-signature','invalid-config','antigravity','agent-diagnostics','published-install')
+    'download-404','bad-hash','bad-signature','invalid-config','antigravity','zcode','agent-diagnostics','published-install')
 if ($machinePhases -contains $Phase -and $env:GITHUB_ACTIONS -ne 'true' -and
     $env:MMHMEM_E2E_ALLOW_LOCAL -ne 'I understand this changes my user PATH') {
     throw ("Phase '$Phase' runs the real installer, which changes this machine's user PATH. " +
@@ -667,6 +668,7 @@ switch ($Phase) {
     'update-command' {Invoke-UpdateCommandPhase}
     'invalid-config' {Invoke-InvalidConfigPhase}
     'antigravity' {Invoke-AntigravityPhase}
+    'zcode' {Invoke-ZcodePhase}
     'agent-diagnostics' {Invoke-AgentDiagnosticsPhase}
     'published-release' {Invoke-PublishedReleasePhase}
     'published-install' {Invoke-PublishedInstallPhase}

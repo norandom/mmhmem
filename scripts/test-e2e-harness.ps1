@@ -392,6 +392,48 @@ try {
     Remove-Item -LiteralPath $hooksFile
     Assert-True (@(Get-AntigravityFailures $agyHome (& $agRecord @() '') $program $agOutput) -match 'hook file').Count -eq 1 'a missing hook file fails'
 
+    # ---- zcode (zcode-native-setup): what the scenario asserts after the
+    # install. No fake program: setup must never start `zcode`.
+    $zcHome=Join-Path $work 'zcode-home'
+    $config=[IO.Path]::GetFullPath((Join-Path $zcHome '.zcode/cli/config.json'))
+    $notesFile=[IO.Path]::GetFullPath((Join-Path $zcHome '.zcode/AGENTS.md'))
+    New-Item -ItemType Directory -Path (Split-Path -Parent $config) -Force | Out-Null
+    $program=[IO.Path]::GetFullPath((Join-Path $zcHome 'bin/mmhmem'))
+    $entryJson={param($command,$extra) (([ordered]@{type='stdio';command=$command;args=@('stdio')}+$extra) | ConvertTo-Json -Compress)}
+    $writeConfig={param($command,$extra) Write-Utf8 $config ('{"mcp": {"servers": {"mmhmem": '+(& $entryJson $command $extra)+'}}}')}
+    $zcSteps=@('registration','handshake','tools_list','status_tool','agent_command','hook_sample','config_load')
+    $zcRecord={param($pending,$step,$outcome)
+        $details=@($zcSteps | ForEach-Object {[ordered]@{step=$_;outcome=$(if ($_ -ceq $step) {$outcome} elseif ($_ -in @('agent_command','hook_sample')) {'skipped'} else {'pass'})}})
+        $managed=@([ordered]@{kind='json_entry';file=$config;pointer=@('mcp','servers','mmhmem');managed_keys=@('type','command','args');sha256='a';backup=$null;state='done'},
+            [ordered]@{kind='markdown_section';file=$notesFile;section='routing';sha256='b';backup=$null;state='done'})
+        $agent=[ordered]@{features=[ordered]@{mcp=$true;instructions=$true};managed=$managed;pending_user_steps=@($pending)
+            last_check=[ordered]@{at='2026-12-08T10:00:00Z';result='pass';details=$details}}
+        ([ordered]@{schema=1;agents=[ordered]@{zcode=$agent}} | ConvertTo-Json -Depth 10) | ConvertFrom-Json
+    }
+    # U+2714, U+2014 and U+25CF, as the results print them.
+    $zcConnected=[string][char]0x2714+' ZCode '+[char]0x2014+' mmhmem connected, 10 tools'
+    $zcNote=[string][char]0x25CF+' ZCode '+[char]0x2014+' ZCode has no command that lists its servers, so only its settings file was checked'
+    $zcOutput="$zcConnected`n$zcNote`n`nDone. Next steps:`nZCode: start a new session.`n"
+    $zcNotesWithSection="# My notes`n<!-- mmhmem:routing:start -->`n<!-- mmhmem:routing:prefix=none -->`n# mmhmem file reading`n<!-- mmhmem:routing:end -->`n"
+    & $writeConfig $program @{}
+    Write-Utf8 $notesFile $zcNotesWithSection
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program $zcOutput) 0 'a complete ZCode install passes'
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() 'registration' 'fail') $program $zcOutput) 1 'a failed check step fails' 'registration'
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() 'config_load' 'fail') $program $zcOutput) 1 "ZCode's servers switched off fails the check" 'config_load'
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() 'agent_command' 'pass') $program $zcOutput) 1 'agent_command must stay skipped (ZCode has no command)' 'agent_command'
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @('restart_zcode') '' '') $program $zcOutput) 1 'a step left for the user fails' 'restart_zcode'
+    & $writeConfig $program @{enabled=$true}
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program $zcOutput) 1 'a key ZCode does not take fails' 'expected only type, command, args'
+    & $writeConfig ($program+'x') @{}
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program $zcOutput) 1 'another program in the entry fails' 'expected'
+    & $writeConfig $program @{}
+    Write-Utf8 $notesFile "# My notes without the section`n"
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program $zcOutput) 1 'a missing routing section fails' 'routing section'
+    Write-Utf8 $notesFile $zcNotesWithSection
+    Assert-Failures (Get-ZcodeFailures $zcHome ('{"agents": {}}' | ConvertFrom-Json) $program $zcOutput) 1 'no record entry fails' 'no zcode entry'
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program "$zcOutput`nZCode was skipped: fallback") 1 'a skipped ZCode fails' 'ZCode was skipped'
+    Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program ($zcOutput.Replace($zcNote,''))) 1 'the settings-file-only note missing fails' 'settings file was checked'
+
     # ---- small helpers.
     Assert-True ((ConvertTo-TagPattern 'v0.4.1') -ceq 'v0\.4\.1') 'tag pattern escapes dots only'
     Assert-True (@('windows','linux','macos-aarch64','macos-x86_64') -ccontains (Get-PlatformKey)) 'platform key'

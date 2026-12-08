@@ -118,3 +118,11 @@ e2e-release-key = []
 # threshold itself lives in clippy.toml (cognitive-complexity-threshold = 15).
 [lints.clippy]
 cognitive-complexity = "warn"
+
+# Setup hashes the program it installs (the SHA-256 is reviewed and recorded,
+# and the drift check hashes it again). Without hardware SHA instructions an
+# unoptimized `sha2` needs about 25 s for one debug binary, which took the
+# `setup_cli_*` tests past nextest's slow-test limit. Release builds are not
+# affected: only the hashing crate is optimized in debug and test builds.
+[profile.dev.package.sha2]
+opt-level = 3

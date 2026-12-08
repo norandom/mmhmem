@@ -43,7 +43,7 @@ use super::text;
 use crate::setup::adopt::{self, Scan};
 use crate::setup::agents::{
     AgentId, Detection, Env, Registry, Selection, antigravity, claude_code, claude_desktop, codex,
-    opencode,
+    opencode, zcode,
 };
 use crate::setup::plan::target_file;
 use crate::setup::record::{
@@ -329,6 +329,7 @@ fn registry(binary: &Path, profile: Option<&Path>) -> Registry {
         Box::new(codex::Codex::new(binary)),
         Box::new(opencode::OpenCode::new(binary)),
         Box::new(antigravity::Antigravity::new(binary)),
+        Box::new(zcode::Zcode::new(binary)),
     ])
     .unwrap_or_else(|_| Registry::builtin(binary))
 }

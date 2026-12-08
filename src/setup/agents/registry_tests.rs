@@ -38,7 +38,8 @@ fn pending_steps_are_collected_per_selected_agent() {
         .with(AgentId::ClaudeCode, &[Feature::Mcp])
         .with(AgentId::ClaudeDesktop, &[Feature::Mcp])
         .with(AgentId::Codex, &[Feature::Mcp, Feature::ReadHook])
-        .with(AgentId::Antigravity, &[Feature::Mcp]);
+        .with(AgentId::Antigravity, &[Feature::Mcp])
+        .with(AgentId::Zcode, &[Feature::Mcp, Feature::Instructions]);
     assert_eq!(
         registry.pending_steps(&want),
         vec![

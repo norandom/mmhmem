@@ -75,6 +75,18 @@ pub enum AgentProblem {
         /// The installed binary.
         file: PathBuf,
     },
+    /// ZCode reads its fallback server file only while its own settings file
+    /// lists no server. mmhmem would be the first there, and ZCode would stop
+    /// loading the other servers; nothing is written for the agent
+    /// (zcode-native-setup Requirement 4.1).
+    McpFallbackHidden {
+        /// ZCode's settings file.
+        config: PathBuf,
+        /// The fallback file ZCode reads today.
+        fallback: PathBuf,
+        /// How many servers the fallback file holds.
+        servers: usize,
+    },
 }
 
 /// `text` with control characters shown escaped (`\t`); backslashes stay.
@@ -135,7 +147,32 @@ impl fmt::Display for AgentProblem {
                  or turn the read hook off",
                 printable(&file.display().to_string())
             ),
+            Self::McpFallbackHidden {
+                config,
+                fallback,
+                servers,
+            } => {
+                let (servers, them) = one_or_many(*servers);
+                write!(
+                    f,
+                    "ZCode reads {} only while {} lists no server; adding mmhmem there would stop \
+                     ZCode loading the {servers} from {}; add {them} in ZCode's settings first, \
+                     then run setup again",
+                    fallback.display(),
+                    config.display(),
+                    fallback.display()
+                )
+            }
         }
+    }
+}
+
+/// `("1 server", "it")`, or `("<n> servers", "them")`.
+fn one_or_many(n: usize) -> (String, &'static str) {
+    if n == 1 {
+        ("1 server".to_owned(), "it")
+    } else {
+        (format!("{n} servers"), "them")
     }
 }
 

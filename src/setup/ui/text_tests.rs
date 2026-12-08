@@ -2,6 +2,7 @@
 //! user-facing string unless the same string explains it.
 
 use super::text::{self, ALL};
+use crate::setup::agents::DISPLAY_ORDER;
 use crate::setup::record::AgentId;
 
 /// (term, phrase that must be in the same string, or "" = never allowed).
@@ -48,15 +49,10 @@ fn the_rule_catches_jargon() {
 
 #[test]
 fn next_steps_and_update_label_are_listed() {
-    for agent in [
-        AgentId::ClaudeCode,
-        AgentId::ClaudeDesktop,
-        AgentId::Codex,
-        AgentId::OpenCode,
-        AgentId::Antigravity,
-    ] {
-        assert!(ALL.contains(&text::next_step(agent)));
+    for agent in DISPLAY_ORDER {
+        assert!(ALL.contains(&text::next_step(agent)), "{}", agent.label());
     }
+    assert_eq!(text::NEXT_ZCODE, "ZCode: start a new session.");
     assert_eq!(
         text::update_to("v1.2.3"),
         "Update to v1.2.3 (keeps your choices)"
@@ -87,13 +83,7 @@ fn generated_summaries() -> Vec<String> {
     use super::text::changes::{self as say, ALL_WHAT};
     let file = std::path::Path::new("~/some/config.file");
     let mut all = Vec::new();
-    for agent in [
-        "Claude Code",
-        "Claude Desktop",
-        "Codex",
-        "OpenCode",
-        "Antigravity",
-    ] {
+    for agent in DISPLAY_ORDER.into_iter().map(AgentId::label) {
         all.push(say::remove(agent, file));
         all.push(say::not_installed(agent));
         for what in ALL_WHAT {

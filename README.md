@@ -5,9 +5,9 @@
 </p>
 
 Shared memory and file-reading tools for AI coding agents. Switch between
-Claude Code, OpenCode, Codex, Claude Desktop and Antigravity without losing
-your working state. Cache large-file summaries instead of paying to read the
-same files again.
+Claude Code, OpenCode, Codex, Claude Desktop, Antigravity and ZCode without
+losing your working state. Cache large-file summaries instead of paying to
+read the same files again.
 
 Each agent runs mmhmem locally and shares your per-user memory store. The
 installers let you choose your agents and install the workflow playbook.
@@ -33,8 +33,8 @@ if its SHA-256 matches the one built into the installer, and starts
 `mmhmem setup`. Setup checks the release signature, then walks you through
 three screens:
 
-1. **Tools**: Claude Code, Codex, OpenCode, Claude Desktop and Antigravity.
-   The ones found on your computer are ticked.
+1. **Tools**: Claude Code, Codex, OpenCode, Claude Desktop, Antigravity and
+   ZCode. The ones found on your computer are ticked.
 2. **Features** per tool: shared memory (required), the read-routing hook
    (on by default), a memory guide, a recap command and agent instructions.
 3. **Review**: every file it will change, before anything is written. Each
@@ -51,6 +51,10 @@ left for you to do:
   mmhmem's server entry in `~/.gemini/config/mcp_config.json` and the
   read-routing hook in `~/.gemini/config/hooks.json`, the files its CLI and
   IDE read.
+- **ZCode**: start a new session. Setup configures ZCode itself: mmhmem's
+  server entry in `~/.zcode/cli/config.json` and its instructions in
+  `~/.zcode/AGENTS.md`. ZCode offers only these two; the instructions are
+  on by default because ZCode has no read-routing hook yet.
 
 The read-routing hook sends reads of 150 lines or more (whole files, or line
 ranges that large) to `smart_read`. It needs a worker model; without one it stays inactive and setup says so.

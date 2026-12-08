@@ -21,7 +21,7 @@
 #   e2e     ubuntu-latest, macos-15 (arm64), macos-15-intel (x86_64),
 #           windows-latest x {Windows PowerShell 5.1, PowerShell 7}: every
 #           scenario of scripts/e2e-scenarios.ps1, one step each, in order
-#           (Antigravity last: its data folder and a fake agy on PATH)
+#           (Antigravity, then ZCode, last: their own folders, and a fake agy on PATH)
 #   installer-e2e  one required status for branch protection and for the
 #           release gate (task 8.3): scripts/publish-ci-release.ps1 publishes
 #           a tag only when the newest PUSH run of this workflow on main for
@@ -538,6 +538,15 @@ jobs:
         run: ./scripts/e2e-run.ps1 -Phase antigravity
       - name: Antigravity install - the other tools passed, unrelated seeded files byte-identical
         run: ./scripts/e2e-run.ps1 -Phase assert-installed -Run antigravity
+      # zcode-native-setup (Requirements 1.1, 2.1, 5.1, 5.3): ZCode is found by
+      # its cli folder. There is no fake zcode: `zcode` is the desktop app,
+      # which setup must never start (scripts/e2e-scenarios.ps1, Invoke-ZcodePhase).
+      - name: Fresh home for ZCode
+        run: ./scripts/e2e-run.ps1 -Phase seed
+      - name: ZCode - server entry and instructions written, recorded and checked (no ZCode command, only its settings file)
+        run: ./scripts/e2e-run.ps1 -Phase zcode
+      - name: ZCode install - the other tools passed, unrelated seeded files byte-identical
+        run: ./scripts/e2e-run.ps1 -Phase assert-installed -Run zcode
       # Diagnostics only: what the real `claude mcp get/list` answer for a
       # throwaway mmhmem entry in a separate isolated home (no installer runs;
       # env values are masked). Evidence for research.md §8, never a pass.

@@ -19,6 +19,7 @@ pub fn agent_label(agent: AgentId) -> &'static str {
         AgentId::Codex => "Codex",
         AgentId::OpenCode => "OpenCode",
         AgentId::Antigravity => "Antigravity",
+        AgentId::Zcode => "ZCode",
     }
 }
 

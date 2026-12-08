@@ -1,0 +1,40 @@
+{
+  "features": {
+    "mcp": true,
+    "skill": true
+  },
+  "mcp": {
+    "servers": {
+      "context7": {
+        "type": "http",
+        "url": "https://mcp.context7.com/mcp",
+        "headers": {
+          "Authorization": "Bearer <redacted>"
+        }
+      },
+      "filesystem": {
+        "type": "stdio",
+        "command": "npx",
+        "args": [
+          "-y",
+          "@modelcontextprotocol/server-filesystem",
+          "<home>/work"
+        ],
+        "env": {
+          "CONTEXT7_API_KEY": "<redacted>"
+        }
+      }
+    }
+  },
+  "permission": {
+    "mode": "build"
+  },
+  "plugins": {
+    "enabledPlugins": {
+      "documents@zcode-plugins-official": true
+    }
+  },
+  "storage": {
+    "dir": "~/.zcode"
+  }
+}

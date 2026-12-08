@@ -3,7 +3,7 @@
 //! agent, notes, and only the actions that apply.
 
 use super::{Flow, Newest, Next, text};
-use crate::setup::agents::{AgentId, AgentRecord, DISPLAY_ORDER, Detection, Feature, Selection};
+use crate::setup::agents::{AgentId, AgentRecord, DISPLAY_ORDER, Detection, Selection};
 use crate::setup::download_line;
 use crate::setup::record::{CheckResult, ReleaseTag};
 
@@ -269,9 +269,8 @@ impl Flow {
             if !self.detection(id).is_some_and(Detection::is_found) {
                 continue;
             }
-            selection.select(id, Feature::Mcp);
-            if agent.features().contains(&Feature::ReadHook) {
-                selection.select(id, Feature::ReadHook);
+            for feature in agent.default_features() {
+                selection.select(id, feature);
             }
             let found = self.loaded.scan.as_ref().and_then(|s| s.agent(id));
             for feature in found.map(|s| s.features()).unwrap_or_default() {

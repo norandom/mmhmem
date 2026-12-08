@@ -150,6 +150,24 @@ impl Registration {
         Ok(Self::build(program, command, env, optional_cwd(&entry)?))
     }
 
+    /// The entry `mcp.servers.<name>` of ZCode's `~/.zcode/cli/config.json`
+    /// (zcode-native-setup): `command` as a string, optional `type`
+    /// (`stdio`; ZCode infers it from `command` when it is missing),
+    /// optional `args`, `env`, `cwd` and `enabled`.
+    pub fn from_zcode_json(bytes: &[u8], name: &str) -> Result<Self, RegistrationError> {
+        let entry = json_entry(bytes, &["mcp", "servers", name])?;
+        match entry.get("type") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(kind)) if kind == "stdio" => {}
+            Some(_) => return Err(RegistrationError::NotLocal),
+        }
+        check_enabled(&entry)?;
+        let program = command_string(&entry)?;
+        let args = optional_strings(&entry, "args")?;
+        let env = optional_map(&entry, "env")?;
+        Ok(Self::build(program, args, env, optional_cwd(&entry)?))
+    }
+
     fn build(
         program: String,
         args: Vec<String>,

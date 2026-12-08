@@ -1,0 +1,11 @@
+{
+  "mcp": {
+    "servers": {
+      "mmhmem": {
+        "type": "stdio",
+        "command": "/home/<you>/.local/bin/mmhmem",
+        "args": ["stdio"]
+      }
+    }
+  }
+}

@@ -318,6 +318,72 @@ fn antigravity_guidance_says_setup_configures_it_and_only_a_new_session_is_left(
     assert!(entry["command"].is_string(), "{example}");
 }
 
+/// zcode-native-setup task 9 (Requirements 1.1, 2.1, 4.1, 5.3 and 7.2): the
+/// README and the installation guide say that setup configures ZCode itself
+/// (its server entry in `~/.zcode/cli/config.json` and its instructions in
+/// `~/.zcode/AGENTS.md`) and that only a new session is left. The guide also
+/// gives the fallback-file rule and says ZCode is checked without a command
+/// of its own. The manual example is valid JSON with only the keys ZCode
+/// accepts for a stdio server: an unknown key makes ZCode drop the server.
+#[test]
+fn zcode_guidance_says_setup_configures_it_and_only_a_new_session_is_left() {
+    for doc in ["README.md", "docs/installation.md"] {
+        let step = zcode_step(doc);
+        assert!(
+            step.starts_with("- **ZCode**: start a new session."),
+            "{doc}: {step}"
+        );
+        for file in ["~/.zcode/cli/config.json", "~/.zcode/AGENTS.md"] {
+            assert!(
+                step.contains(file),
+                "{doc}: the ZCode step names {file}: {step}"
+            );
+        }
+    }
+    // Only the guide has room for the rules.
+    let step = zcode_step("docs/installation.md");
+    for rule in [
+        "~/.agents/mcp.json",
+        "only while",
+        "run setup again",
+        "no read-routing hook",
+    ] {
+        assert!(
+            step.contains(rule),
+            "the guide's ZCode step lacks {rule:?}: {step}"
+        );
+    }
+    let checks = items(&read("docs/installation.md"))
+        .into_iter()
+        .find(|i| i.starts_with("After applying,"))
+        .expect("the guide has the checks paragraph");
+    assert!(checks.contains("ZCode has no command"), "{checks}");
+    let example = "deploy/examples/zcode-config.json";
+    let manual = items(&read("docs/installation.md"))
+        .into_iter()
+        .find(|i| i.contains(example.trim_start_matches("deploy/examples/")))
+        .expect("the installation guide points at the ZCode example");
+    assert!(manual.contains("~/.zcode/cli/config.json"), "{manual}");
+    let value: serde_json::Value = serde_json::from_str(&read(example)).expect("valid JSON");
+    let entry = value["mcp"]["servers"]["mmhmem"]
+        .as_object()
+        .expect("a server entry");
+    let mut keys: Vec<&str> = entry.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["args", "command", "type"], "{example}");
+    assert_eq!(entry["type"], "stdio", "{example}");
+    assert_eq!(entry["args"], serde_json::json!(["stdio"]), "{example}");
+    assert!(entry["command"].is_string(), "{example}");
+}
+
+/// The "Next steps" item for ZCode in `doc`.
+fn zcode_step(doc: &str) -> String {
+    items(&read(doc))
+        .into_iter()
+        .find(|i| i.starts_with("- **ZCode**:"))
+        .unwrap_or_else(|| panic!("{doc} has no ZCode next step"))
+}
+
 /// shunt-cache-efficiency task 4 (Req 4.1, 4.2), restored 2026-11-10: the
 /// default threshold is 150 lines, and every place that states it says the
 /// same number.

@@ -39,6 +39,7 @@ mod env;
 mod hook_entry;
 pub mod opencode;
 mod problem;
+pub mod zcode;
 
 pub use crate::setup::adopt::ScanEnv;
 pub use crate::setup::record::{AgentId, AgentRecord, Feature, PendingUserStep};
@@ -64,12 +65,13 @@ mod registry_tests;
 mod tests;
 
 /// Every agent in the order the menu and the results list them.
-pub const DISPLAY_ORDER: [AgentId; 5] = [
+pub const DISPLAY_ORDER: [AgentId; 6] = [
     AgentId::ClaudeCode,
     AgentId::ClaudeDesktop,
     AgentId::Codex,
     AgentId::OpenCode,
     AgentId::Antigravity,
+    AgentId::Zcode,
 ];
 
 impl AgentId {
@@ -82,6 +84,7 @@ impl AgentId {
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
+            Self::Zcode => "zcode",
         }
     }
 
@@ -264,6 +267,19 @@ pub trait Agent: Send + Sync {
     /// The features this agent supports, in menu order.
     fn features(&self) -> &'static [Feature];
 
+    /// The features switched on when the user ticks this agent (and in the
+    /// choices installed without a terminal): shared memory and, where the
+    /// agent has one, the read-routing hook (the owner's choice,
+    /// 2026-11-06). An agent without the hook says its own defaults
+    /// (ZCode, zcode-native-setup Requirement 2.4).
+    fn default_features(&self) -> Vec<Feature> {
+        let mut features = vec![Feature::Mcp];
+        if self.features().contains(&Feature::ReadHook) {
+            features.push(Feature::ReadHook);
+        }
+        features
+    }
+
     /// The changes that install `want`'s features for this agent, chained
     /// per file. `rec` is the agent's install record, if any, so a re-plan
     /// of an unchanged install gives no changes and deselected features are
@@ -345,6 +361,7 @@ impl Registry {
                 Box::new(codex::Codex::new(binary)),
                 Box::new(opencode::OpenCode::new(binary)),
                 Box::new(antigravity::Antigravity::new(binary)),
+                Box::new(zcode::Zcode::new(binary)),
             ],
         }
     }

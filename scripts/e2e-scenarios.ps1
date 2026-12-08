@@ -40,6 +40,11 @@ menu is driven, and its exit code is the program's.
                    hook written, recorded and checked (agy listing, hook
                    sample), and the hook command answers like Antigravity
                    needs (antigravity-native-setup task 5.2)
+  zcode            ZCode's cli folder (there is no fake zcode: setup must
+                   never start the desktop app), the one-liner without a
+                   terminal: its server entry and instructions written,
+                   recorded and checked without a ZCode command
+                   (zcode-native-setup Requirements 1.1, 2.1, 5.1, 5.3)
 #>
 
 # The release this platform downloads (archive key in package-release-archives.ps1).
@@ -606,4 +611,89 @@ function Invoke-AntigravityPhase {
     $failures.AddRange([string[]]@(Wait-NoLeftoverProcesses | ForEach-Object {"still running after setup finished: $_"}))
     $failures.AddRange([string[]]@(Get-BootstrapLeftovers | ForEach-Object {"the bootstrap left $_"}))
     Assert-NoFailures 'antigravity' $failures
+}
+
+# --------------------------------------------------------------- zcode ---
+# zcode-native-setup (Requirements 1.1, 2.1, 5.1, 5.3, 7.2): a home where
+# ZCode is installed. ZCode is found by its `cli` folder alone, and there is
+# no fake program: `zcode` on PATH is the Electron desktop app, which setup
+# must never start (Requirement 3.3), and ZCode has no command that lists its
+# servers, so setup's check reads only the settings file and says so.
+# What an install with ZCode selected must leave (design.md "Data Models"):
+# mmhmem's stdio entry in ~/.zcode/cli/config.json with only the keys
+# ZCode's strict schema takes (type, command, args; an unknown key makes
+# ZCode drop the server), the `routing` section in ~/.zcode/AGENTS.md, both
+# managed by the record with both features on and no step left for the user,
+# a check that passed its five steps and skipped the two ZCode has no
+# counterpart for, and results that ask only for a new session. -Program is
+# the installed program as setup names it. Returns failure messages.
+function Get-ZcodeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Output) {
+    $failures=New-Object Collections.Generic.List[string]
+    $config=[IO.Path]::GetFullPath((Join-Path $HomeDir '.zcode/cli/config.json'))
+    $notes=[IO.Path]::GetFullPath((Join-Path $HomeDir '.zcode/AGENTS.md'))
+    $entry=$null
+    try {$entry=(Read-Json $config).mcp.servers.mmhmem} catch {$failures.Add("ZCode's settings file: $_")}
+    if (-not $entry) {$failures.Add('~/.zcode/cli/config.json has no mcp.servers.mmhmem')}
+    else {
+        $keys=@($entry.PSObject.Properties | ForEach-Object {[string]$_.Name} | Sort-Object) -join ' '
+        if ($keys -cne 'args command type' -or [string]$entry.type -cne 'stdio') {
+            $failures.Add("mcp.servers.mmhmem has '$keys' ($($entry.type)), expected only type, command, args (stdio)")
+        }
+        if ([string]$entry.command -cne $Program -or (@($entry.args) -join ' ') -cne 'stdio') {
+            $failures.Add("mcp.servers.mmhmem starts '$($entry.command) $(@($entry.args) -join ' ')', expected '$Program stdio'")
+        }
+    }
+    $text=''
+    if (Test-Path -LiteralPath $notes -PathType Leaf) {$text=[IO.File]::ReadAllText($notes)}
+    if (-not $text.Contains('<!-- mmhmem:routing:start -->') -or -not $text.Contains('<!-- mmhmem:routing:end -->')) {
+        $failures.Add('~/.zcode/AGENTS.md has no mmhmem routing section between its markers')
+    }
+    $agent=$null
+    if ($Record -and $Record.agents) {$agent=$Record.agents.zcode}
+    if (-not $agent) {$failures.Add('the install record has no zcode entry');return ,$failures.ToArray()}
+    if ($agent.features.mcp -ne $true -or $agent.features.instructions -ne $true) {$failures.Add('zcode is not recorded with shared memory and the instructions on')}
+    $shown={param($m) "$($m.kind) $($m.file) $(@($m.pointer) -join '/') $($m.state)"}
+    $managed=@($agent.managed | Where-Object {$_} | ForEach-Object {& $shown $_})
+    $want=@((& $shown ([pscustomobject]@{kind='json_entry';file=$config;pointer=@('mcp','servers','mmhmem');state='done'})),
+        (& $shown ([pscustomobject]@{kind='markdown_section';file=$notes;pointer=$null;state='done'})))
+    if (($managed -join ' | ') -cne ($want -join ' | ')) {$failures.Add("zcode manages '$($managed -join ' | ')', expected '$($want -join ' | ')'")}
+    $pending=@($agent.pending_user_steps | Where-Object {$_})
+    if ($pending.Count) {$failures.Add("zcode has steps left for the user: $($pending -join ', ')")}
+    if ([string]$agent.last_check.result -cne 'pass') {$failures.Add("zcode's check result is '$($agent.last_check.result)'")}
+    foreach ($step in @('registration','handshake','tools_list','status_tool','config_load')) {
+        $outcome=Get-CheckOutcome $agent $step
+        if ($outcome -cne 'pass') {$failures.Add("zcode check step $step is '$outcome', expected 'pass'")}
+    }
+    # ZCode has no command to ask and no read hook: both steps stay skipped.
+    foreach ($step in @('agent_command','hook_sample')) {
+        $outcome=Get-CheckOutcome $agent $step
+        if ($outcome -cne 'skipped') {$failures.Add("zcode check step $step is '$outcome', expected 'skipped'")}
+    }
+    # U+2714, U+2014 and U+25CF, as the results print them.
+    $line=[string][char]0x2714+' ZCode '+[char]0x2014+' mmhmem connected'
+    if (-not $Output.Contains($line)) {$failures.Add("the output has no line '$line'")}
+    $note=[string][char]0x25CF+' ZCode '+[char]0x2014+' ZCode has no command that lists its servers, so only its settings file was checked'
+    if (-not $Output.Contains($note)) {$failures.Add("the output has no line '$note'")}
+    if (-not $Output.Contains('ZCode: start a new session.')) {$failures.Add('the output does not say: ZCode: start a new session.')}
+    if ($Output -match 'ZCode was skipped') {$failures.Add('the output says ZCode was skipped')}
+    return ,$failures.ToArray()
+}
+function Invoke-ZcodePhase {
+    Start-Server
+    $paths=Get-InstalledPaths
+    New-Item -ItemType Directory -Path (Join-Path $script:SeedHome '.zcode/cli') -Force | Out-Null
+    Write-Host 'ZCode: cli folder seeded (no zcode program; setup must never start the desktop app)'
+    $code=Invoke-OneLinerNoTerminal 'zcode' (Get-ReleaseInfo).base_url
+    $failures=New-Object Collections.Generic.List[string]
+    if ($code -ne 0) {$failures.Add("the one-liner exited with $code")}
+    $record=if (Test-Path -LiteralPath $paths.Record -PathType Leaf) {Read-Json $paths.Record} else {$null}
+    $program=[IO.Path]::GetFullPath($paths.Program)
+    foreach ($f in (Get-ZcodeFailures $script:SeedHome $record $program (Read-Log 'zcode'))) {$failures.Add($f)}
+    if ($record -and $record.agents.zcode) {
+        $steps=@($record.agents.zcode.last_check.details | ForEach-Object {"$($_.step)=$($_.outcome)"}) -join ' '
+        Write-Host "zcode check: $($record.agents.zcode.last_check.result) ($steps)"
+    }
+    $failures.AddRange([string[]]@(Wait-NoLeftoverProcesses | ForEach-Object {"still running after setup finished: $_"}))
+    $failures.AddRange([string[]]@(Get-BootstrapLeftovers | ForEach-Object {"the bootstrap left $_"}))
+    Assert-NoFailures 'zcode' $failures
 }
