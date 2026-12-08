@@ -5,8 +5,11 @@
 use serde_json::json;
 
 use super::tests::{
-    CONFIG, FALLBACK, Fx, NOTES, all, fx, mcp, notes_only, user_notes, want, wanted_entry,
+    CONFIG, FALLBACK, NOTES, all, fx, mcp, notes_only, user_notes, want, wanted_entry,
 };
+// Used by the file-mode test only, which is Unix-only.
+#[cfg(unix)]
+use super::tests::Fx;
 use super::*;
 use crate::setup::plan::Action;
 use crate::setup::record::EntryState;
