@@ -4,7 +4,7 @@
 //! removal. Temporary homes only: the real `~/.vibe` is never read and no
 //! program is started (the version double answers `--version`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
@@ -141,6 +141,12 @@ fn wanted_element(binary: &std::path::Path) -> Value {
         "command": [binary.to_string_lossy()],
         "args": ["stdio"],
     })
+}
+
+/// A path as the inside of a TOML basic string: Windows paths carry
+/// backslashes, which a basic string escapes.
+pub(super) fn toml_path(path: &Path) -> String {
+    path.display().to_string().replace('\\', "\\\\")
 }
 
 #[test]

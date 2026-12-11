@@ -102,3 +102,21 @@ inside the limit thanks to the sha2 dev-profile fix of the zcode spec.
   missing note), which run in the CI job that parses the harness.
 - `cargo build --release --locked` (the CI release gate): not run; the
   debug suite above compiles the same code.
+
+## The first CI run (v1.3.0)
+
+The first run of the pushed feature caught two things the local gates
+could not, both fixed the same day:
+
+- The harness logic test failed on both PowerShell flavors:
+  `Get-VibeFailures` collected the `[[mcp_servers]]` element groups with
+  `+=`, which flattens a list into the receiving array, so every
+  "element" was a single line and the mmhmem "element" was just its
+  `name` line. The groups now go into a `List[object]` with `.Add`.
+- The Windows lib suite failed two fixtures that hand-write TOML with
+  `format!` around a real path: on Windows the path carries backslashes,
+  which a TOML basic string must escape, so the seeded settings file did
+  not parse. The fixtures now go through a `toml_path` helper that
+  escapes them; on Linux the two tests are unchanged. No production
+  code was wrong: the element editor writes through `toml_edit`, whose
+  escaping the install-based tests already prove on Windows.

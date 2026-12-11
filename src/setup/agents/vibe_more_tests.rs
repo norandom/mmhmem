@@ -3,7 +3,7 @@
 //! feature off and removal. The shared home is in `vibe_tests.rs`.
 //! Temporary homes only.
 
-use super::tests::{CONFIG, NOTES, all, fx, mcp, notes_only, user_notes};
+use super::tests::{CONFIG, NOTES, all, fx, mcp, notes_only, toml_path, user_notes};
 use super::*;
 use crate::setup::plan::Action;
 
@@ -31,7 +31,7 @@ fn a_moved_program_updates_the_element_and_a_matching_one_is_only_tracked() {
     let mut tracked = fx();
     let element = format!(
         "[[mcp_servers]]\nname = \"mmhmem\"\ntransport = \"stdio\"\ncommand = [\"{}\"]\nargs = [\"stdio\"]\n",
-        tracked.agent.binary.to_string_lossy()
+        toml_path(&tracked.agent.binary)
     );
     tracked.seed(CONFIG, &element);
     let keep = tracked.install(&mcp());

@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use super::Vibe;
+use super::tests::toml_path;
 use crate::setup::agents::check_tests::{Fx, fx, outcome, want};
 use crate::setup::agents::{AgentId, Feature};
 use crate::setup::check::{CheckFailure, Registration, RegistrationError};
@@ -71,8 +72,8 @@ fn the_command_started_is_the_one_in_vibes_file() {
         &format!(
             "[[mcp_servers]]\nname = \"mmhmem\"\ntransport = \"stdio\"\ncommand = [\"{other}\", \
              \"--flag\"]\nargs = [\"stdio\"]\nenv = {{ \"A\" = \"b\" }}\ncwd = \"{home}\"\n",
-            other = other.display(),
-            home = fx.home.home().display()
+            other = toml_path(&other),
+            home = toml_path(fx.home.home())
         ),
     );
     let report = fx.check(&agent, &want(AgentId::Vibe, &[Feature::Mcp]));
