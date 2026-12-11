@@ -724,20 +724,22 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
     $config=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/config.toml'))
     $notes=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/AGENTS.md'))
     # mmhmem's element of the `[[mcp_servers]]` array, as text (the file is
-    # TOML; only the element named mmhmem may be judged).
+    # TOML; only the element named mmhmem may be judged). The groups go into
+    # a list with .Add: `+=` would flatten each group's lines into the
+    # array, and every "group" would be a single line.
     $element=$null
     if (Test-Path -LiteralPath $config -PathType Leaf) {
-        $elements=@()
+        $elements=New-Object Collections.Generic.List[object]
         $current=$null
         foreach ($line in [IO.File]::ReadAllLines($config)) {
             if ($line -cmatch '^\s*\[\[mcp_servers\]\]') {
-                if ($null -ne $current) {$elements+=$current}
+                if ($null -ne $current) {$elements.Add($current)}
                 $current=New-Object Collections.Generic.List[string]
             } elseif ($null -ne $current -and $line.Trim()) {
                 $current.Add($line.Trim())
             }
         }
-        if ($null -ne $current) {$elements+=$current}
+        if ($null -ne $current) {$elements.Add($current)}
         foreach ($group in $elements) {
             $nameLine=@($group | Where-Object {$_ -cmatch '^name\s*='}) | Select-Object -First 1
             if ("$nameLine" -ceq 'name = "mmhmem"') {$element=$group; break}
