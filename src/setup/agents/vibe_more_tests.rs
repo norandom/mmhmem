@@ -201,6 +201,7 @@ fn all_four_features_are_recorded_and_an_unchanged_install_replans_to_nothing() 
 #[test]
 fn the_hook_element_vibe_loads_is_one_fail_open_pre_tool_hook() {
     let mut fx = fx();
+    fx.agent = Vibe::new("/opt/my tools/mmhmem");
     fx.install(&all());
     // The skill is the embedded guide verbatim.
     assert_eq!(
@@ -225,7 +226,7 @@ fn the_hook_element_vibe_loads_is_one_fail_open_pre_tool_hook() {
     assert_eq!(element["strict"], json!(null), "Vibe must fail open");
     assert_eq!(
         element["command"],
-        json!(format!("{} hook vibe", fx.agent.binary.display()))
+        json!("'/opt/my tools/mmhmem' hook vibe")
     );
     // The whole file loads as TOML with exactly one hook element.
     assert_eq!(hooks.matches("[[hooks]]").count(), 1);

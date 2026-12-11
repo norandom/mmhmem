@@ -794,9 +794,7 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
     # split as the server element (only the element named
     # mmhmem-read-routing may be judged).
     $hookElement=$null
-    $hookText=''
     if (Test-Path -LiteralPath $hooks -PathType Leaf) {
-        $hookText=[IO.File]::ReadAllText($hooks)
         $elements=New-Object Collections.Generic.List[object]
         $current=$null
         foreach ($line in [IO.File]::ReadAllLines($hooks)) {
@@ -830,7 +828,6 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
             $failures.Add("mmhmem's hook element matches '$matchLine', expected Vibe's read and shell tools and no MCP tool")
         }
         if ("$(& $lineOf 'timeout')" -cne 'timeout = 10.0') {$failures.Add("mmhmem's hook element waits '$(& $lineOf 'timeout')', expected 10.0 seconds")}
-        if ($hookText -cmatch '(?m)^\s*strict\s*=') {$failures.Add("mmhmem's hook element sets strict: Vibe must fail open")}
         # The command runs the installed binary as `hook vibe`, quoted for
         # the shell Vibe runs hooks with (the POSIX form, or PowerShell's
         # call-operator form when no Git Bash is found). toml_edit writes

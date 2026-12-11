@@ -445,14 +445,14 @@ try {
     New-Item -ItemType Directory -Path (Split-Path -Parent $vbConfig) -Force | Out-Null
     New-Item -ItemType Directory -Path (Split-Path -Parent $vbSkill) -Force | Out-Null
     $vbProgram=[IO.Path]::GetFullPath((Join-Path $vbHome 'bin/mmhmem'))
-    $writeVibeConfig={param($extra) Write-Utf8 $vbConfig ("[[mcp_servers]]`nname = `"mmhmem`"`ntransport = `"stdio`"`ncommand = [`"$vbProgram`"]`nargs = [`"stdio`"]`n$extra")}
+    $writeVibeConfig={param($extra,$programPath=$vbProgram) Write-Utf8 $vbConfig ("[[mcp_servers]]`nname = `"mmhmem`"`ntransport = `"stdio`"`ncommand = [`"$programPath`"]`nargs = [`"stdio`"]`n$extra")}
     # The hook element: a fail-open pre_tool hook over Vibe's own tools.
     # The matcher is a TOML literal string, as toml_edit writes a value
     # with a backslash; the command's path is escaped in the basic string
     # when it carries backslashes (Windows), as toml_edit writes it.
     $vbMatcher='re:^(file_system\.)?(read_file|bash|git_bash|powershell|process_start)$'
     $vbEscapedProgram=$vbProgram.Replace('\','\\')
-    $writeVibeHooks={param($extra) Write-Utf8 $vbHooks ("[[hooks]]`nname = `"mmhmem-read-routing`"`ntype = `"pre_tool`"`nmatch = '$vbMatcher'`ncommand = `"'$vbEscapedProgram' hook vibe`"`ntimeout = 10.0`n$extra")}
+    $writeVibeHooks={param($extra,$escapedProgram=$vbEscapedProgram) Write-Utf8 $vbHooks ("[[hooks]]`nname = `"mmhmem-read-routing`"`ntype = `"pre_tool`"`nmatch = '$vbMatcher'`ncommand = `"'$escapedProgram' hook vibe`"`ntimeout = 10.0`n$extra")}
     Write-Utf8 $vbSkill "---`nname: unified-memory`ndescription: Read files, optimize tokens, and resume/checkpoint work with mmhmem.`n---`n"
     $vbSteps=@('registration','handshake','tools_list','status_tool','agent_command','hook_sample','config_load')
     $vbRecord={param($pending,$step,$outcome)
@@ -486,8 +486,9 @@ try {
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a missing hook element fails' 'mmhmem-read-routing element'
     & $writeVibeHooks 'strict = true'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a strict hook fails (Vibe must fail open)' 'strict'
+    & $writeVibeHooks '' ($vbEscapedProgram+'x')
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'another program in the hook command fails' 'expected'
     & $writeVibeHooks ''
-    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') ($vbProgram+'x') $vbOutput) 1 'another program in the hook command fails' 'expected'
     # The skill file: a missing guide fails.
     Remove-Item -LiteralPath $vbSkill -Force
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a missing skill file fails' 'SKILL.md is missing'
@@ -501,8 +502,9 @@ try {
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 0 'a literal-string command passes'
     & $writeVibeConfig 'prompt = "the user added this"'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a key outside the four managed ones fails' 'expected only name, transport, command, args'
+    & $writeVibeConfig '' ($vbProgram+'x')
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'another program in the element fails' 'expected'
     & $writeVibeConfig ''
-    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') ($vbProgram+'x') $vbOutput) 1 'another program in the element fails' 'expected'
     Write-Utf8 $vbNotes "# My notes without the section`n"
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a missing routing section fails' 'routing section'
     Write-Utf8 $vbNotes $vbNotesWithSection
