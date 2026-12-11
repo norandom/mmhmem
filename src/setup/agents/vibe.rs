@@ -1,31 +1,42 @@
 //! Mistral Vibe — the Vibe CLI and Vibe Desktop, which share one home
-//! (vibe-native-setup, design.md "Vibe agent").
+//! (vibe-native-setup, design.md "Vibe agent"; vibe-read-hook for the
+//! read hook and the skill).
 //!
-//! - **Detection** (Requirement 3): the `vibe` program on `PATH` (asked
-//!   for its version with `--version`, the only invocation, because a bare
-//!   `vibe` opens the terminal app) or Vibe's own marks in its home
-//!   (`VIBE_HOME`, or `~/.vibe`): the `logs` folder and the
-//!   `config.toml`, `vibehistory` and `trusted_folders.toml` files. The
-//!   CLI and the Desktop share the home (research.md §1), so one set of
-//!   marks covers both.
-//! - **MCP** (Requirement 1): mmhmem's element of the `[[mcp_servers]]`
-//!   array of tables in `~/.vibe/config.toml`, the settings file both
-//!   apps load. The managed keys are `name`, `transport`, `command` and
-//!   `args`; `command` is a list, which Vibe starts verbatim (a string
-//!   would be split like a shell line, so a path with spaces could not
-//!   be written; research.md §3). The file can hold other servers'
-//!   secrets, so its diff is hidden; it keeps its permissions.
-//! - **Instructions** (Requirement 2): the `routing` section in
-//!   `~/.vibe/AGENTS.md`, the instruction file Vibe loads for every
-//!   workspace. Both features are on by default.
-//! - **Removal** (Requirement 5): from the record's entries only, one
-//!   feature at a time; the element goes whole, the way `vibe mcp remove`
-//!   takes it (Vibe refuses its whole settings file while any one
-//!   element is invalid, so a shell without `transport` and `command`
-//!   would break Vibe's startup; research.md §3). A file that no longer
-//!   parses is left alone.
-//! - **Check** (`vibe_check.rs`): from the settings file's bytes. The
-//!   planned entries are in `vibe_plan.rs`.
+//! - **Detection** (vibe-native-setup Requirement 3): the `vibe`
+//!   program on `PATH` (asked for its version with `--version`, the
+//!   only invocation, because a bare `vibe` opens the terminal app) or
+//!   Vibe's own marks in its home (`VIBE_HOME`, or `~/.vibe`): the
+//!   `logs` folder and the `config.toml`, `vibehistory` and
+//!   `trusted_folders.toml` files. The CLI and the Desktop share the
+//!   home (research.md §1), so one set of marks covers both.
+//! - **MCP** (vibe-native-setup Requirement 1): mmhmem's element of
+//!   the `[[mcp_servers]]` array of tables in `~/.vibe/config.toml`,
+//!   the settings file both apps load. The managed keys are `name`,
+//!   `transport`, `command` and `args`; `command` is a list, which
+//!   Vibe starts verbatim (a string would be split like a shell line,
+//!   so a path with spaces could not be written; research.md §3). The
+//!   file can hold other servers' secrets, so its diff is hidden; it
+//!   keeps its permissions.
+//! - **Read hook** (vibe-read-hook Requirement 2): mmhmem's
+//!   `mmhmem-read-routing` element of the `[[hooks]]` array of
+//!   `~/.vibe/hooks.toml` (`vibe_hook.rs`), a `pre_tool` hook Vibe
+//!   fails open on.
+//! - **Skill** (vibe-read-hook Requirement 4): the whole owned file
+//!   `~/.vibe/skills/unified-memory/SKILL.md`.
+//! - **Instructions** (vibe-native-setup Requirement 2): the `routing`
+//!   section in `~/.vibe/AGENTS.md`, the instruction file Vibe loads
+//!   for every workspace. All four features are on by default, as the
+//!   first Vibe spec set its two (its Requirement 2.4).
+//! - **Removal** (vibe-native-setup Requirement 5, vibe-read-hook
+//!   Requirement 3.2): from the record's entries only, one feature at
+//!   a time; each element goes whole, the way `vibe mcp remove` takes
+//!   a server (Vibe refuses its whole settings file while any one
+//!   element is invalid, and skips a hook element with a missing
+//!   field; research.md §3). A file that no longer parses is left
+//!   alone.
+//! - **Check** (`vibe_check.rs`): from the settings file's bytes, plus
+//!   the hook sample when the read hook is on. The planned entries are
+//!   in `vibe_plan.rs`.
 
 use std::path::{Path, PathBuf};
 
@@ -35,6 +46,8 @@ use super::{
 };
 #[path = "vibe_check.rs"]
 mod check;
+#[path = "vibe_hook.rs"]
+mod hook;
 #[path = "vibe_plan.rs"]
 mod plan;
 use crate::setup::edit::markdown::routing;
@@ -45,8 +58,13 @@ use crate::setup::ui::text::changes::{self as say};
 const ID: AgentId = AgentId::Vibe;
 const SCOPE: Scope = Scope::Agent(ID);
 
-/// The features in menu order.
-const FEATURES: [Feature; 2] = [Feature::Mcp, Feature::Instructions];
+/// The features in menu order, as the other agents list them.
+const FEATURES: [Feature; 4] = [
+    Feature::Mcp,
+    Feature::Skill,
+    Feature::Instructions,
+    Feature::ReadHook,
+];
 
 /// The Vibe program (the CLI; asked for its version, never started bare).
 const PROGRAM: &str = "vibe";
@@ -97,6 +115,20 @@ impl Vibe {
         env.vibe_home().join("AGENTS.md")
     }
 
+    /// Vibe's user hook file, `<vibe home>/hooks.toml` (vibe-read-hook).
+    pub fn hooks_file(env: &Env) -> PathBuf {
+        env.vibe_home().join("hooks.toml")
+    }
+
+    /// The skill file setup owns, `<vibe home>/skills/unified-memory/SKILL.md`
+    /// (vibe-read-hook Requirement 4).
+    pub fn skill_file(env: &Env) -> PathBuf {
+        env.vibe_home()
+            .join("skills")
+            .join("unified-memory")
+            .join("SKILL.md")
+    }
+
     /// Vibe's folders and files that exist: the `logs` folder first, then
     /// the settings file, the history and trust files, and the
     /// instruction file.
@@ -132,13 +164,30 @@ fn instructions_target(file: &Path) -> Target {
     }
 }
 
-/// The feature a recorded entry belongs to.
+/// The feature a recorded entry belongs to: the two array elements are
+/// told apart by their file (`hooks.toml` is the read hook,
+/// `config.toml` the server), the skill by its file name.
 fn feature_of(target: &Target) -> Option<Feature> {
+    let file = target_file_name(target)?;
     match target {
+        Target::TomlArrayElement { .. } if file == "hooks.toml" => Some(Feature::ReadHook),
         Target::TomlArrayElement { .. } => Some(Feature::Mcp),
         Target::MarkdownSection { .. } => Some(Feature::Instructions),
+        Target::File { .. } if file == "SKILL.md" => Some(Feature::Skill),
         _ => None,
     }
+}
+
+/// The last component of a target's file name.
+fn target_file_name(target: &Target) -> Option<&str> {
+    let file = match target {
+        Target::File { file }
+        | Target::TomlTable { file, .. }
+        | Target::TomlArrayElement { file, .. }
+        | Target::MarkdownSection { file, .. } => file,
+        _ => return None,
+    };
+    file.file_name().and_then(|n| n.to_str())
 }
 
 impl Agent for Vibe {
@@ -181,15 +230,15 @@ impl Agent for Vibe {
         &FEATURES
     }
 
-    /// Shared memory and agent instructions: Vibe has no read-routing
-    /// hook, so the instructions are what tells it to use mmhmem
-    /// (Requirement 2.4).
+    /// What the user ticks Vibe for: all four features (as the first
+    /// Vibe spec set its two, its Requirement 2.4; vibe-read-hook
+    /// Requirement 6.1).
     fn default_features(&self) -> Vec<Feature> {
         FEATURES.to_vec()
     }
 
-    /// The entry of each selected feature, then the recorded entries of the
-    /// others taken out (Requirement 5.1).
+    /// The entry of each selected feature, then the recorded entries of
+    /// the others taken out (Requirement 5.1).
     fn plan(
         &self,
         env: &Env,
@@ -201,6 +250,8 @@ impl Agent for Vibe {
             if want.wants(ID, feature) {
                 let draft = match feature {
                     Feature::Mcp => self.mcp_change(&mut planner.chain, env)?,
+                    Feature::ReadHook => self.hook_change(&mut planner.chain, env)?,
+                    Feature::Skill => plan::skill_change(&mut planner.chain, env)?,
                     _ => self.instructions_change(&mut planner.chain, env)?,
                 };
                 planner.put(draft);
@@ -217,8 +268,18 @@ impl Agent for Vibe {
         Ok(planner.chain.into_changes())
     }
 
+    /// The read hook when its command cannot be written
+    /// (vibe-read-hook Requirement 2.4); its other features are still
+    /// planned and the review lists the problem.
+    fn feature_problems(&self, env: &Env, want: &Selection) -> Vec<AgentProblem> {
+        if !want.wants(ID, Feature::ReadHook) {
+            return Vec::new();
+        }
+        self.hook_entry(env).err().into_iter().collect()
+    }
+
     fn check(&self, env: &Env, rec: &AgentRecord) -> CheckReport {
-        check::check(env, rec)
+        check::check(self, env, rec)
     }
 
     /// Takes both entries out; everything else in Vibe's files stays as it

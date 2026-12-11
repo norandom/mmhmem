@@ -704,7 +704,8 @@ function Invoke-ZcodePhase {
 }
 
 # ---------------------------------------------------------------- vibe ---
-# vibe-native-setup (Requirements 1.1, 2.1, 4.1, 4.3, 6.2): a home where
+# vibe-native-setup (Requirements 1.1, 2.1, 4.1, 4.3, 6.2) plus
+# vibe-read-hook (Requirements 2.1, 2.2, 4.1, 5.2, 6.4): a home where
 # Vibe is installed. Vibe is found by its `logs` folder alone, and there is
 # no fake program: detection may only ask `vibe` for `--version`
 # (Requirement 3.3), and Vibe has no command that lists its servers
@@ -714,15 +715,24 @@ function Invoke-ZcodePhase {
 # array in ~/.vibe/config.toml with the four keys it manages (name,
 # transport, command, args; `command` is a list, which Vibe starts
 # verbatim — a string would be split like a shell line), the `routing`
-# section in ~/.vibe/AGENTS.md, both managed by the record with both
-# features on and no step left for the user, a check that passed its five
-# steps and skipped the two Vibe has no counterpart for, and results that
+# section in ~/.vibe/AGENTS.md, the read-routing hook element
+# `mmhmem-read-routing` in ~/.vibe/hooks.toml (a pre_tool hook with
+# Vibe's read and shell tools and no MCP tool in its matcher, no
+# `strict`, a 10 s timeout, and the command `<program> hook vibe`,
+# single-quoted when the path is not plain), and the memory guide in
+# ~/.vibe/skills/unified-memory/SKILL.md, all managed by the record with
+# all four features on and no step left for the user, a check that
+# passed its five steps and skipped the two Vibe has no counterpart for
+# (the e2e home configures no worker model, so the hook sample stays
+# skipped and the report says the hook stays inactive), and results that
 # ask only for a new session. -Program is the installed program as setup
 # names it. Returns failure messages.
 function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Output) {
     $failures=New-Object Collections.Generic.List[string]
     $config=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/config.toml'))
     $notes=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/AGENTS.md'))
+    $hooks=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/hooks.toml'))
+    $skill=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/skills/unified-memory/SKILL.md'))
     # mmhmem's element of the `[[mcp_servers]]` array, as text (the file is
     # TOML; only the element named mmhmem may be judged). The groups go into
     # a list with .Add: `+=` would flatten each group's lines into the
@@ -780,14 +790,85 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
     if (-not $text.Contains('<!-- mmhmem:routing:start -->') -or -not $text.Contains('<!-- mmhmem:routing:end -->')) {
         $failures.Add('~/.vibe/AGENTS.md has no mmhmem routing section between its markers')
     }
+    # mmhmem's hook element of the `[[hooks]]` array, as text, the same
+    # split as the server element (only the element named
+    # mmhmem-read-routing may be judged).
+    $hookElement=$null
+    $hookText=''
+    if (Test-Path -LiteralPath $hooks -PathType Leaf) {
+        $hookText=[IO.File]::ReadAllText($hooks)
+        $elements=New-Object Collections.Generic.List[object]
+        $current=$null
+        foreach ($line in [IO.File]::ReadAllLines($hooks)) {
+            if ($line -cmatch '^\s*\[\[hooks\]\]') {
+                if ($null -ne $current) {$elements.Add($current)}
+                $current=New-Object Collections.Generic.List[string]
+            } elseif ($null -ne $current -and $line.Trim()) {
+                $current.Add($line.Trim())
+            }
+        }
+        if ($null -ne $current) {$elements.Add($current)}
+        foreach ($group in $elements) {
+            $nameLine=@($group | Where-Object {$_ -cmatch '^name\s*='}) | Select-Object -First 1
+            if ("$nameLine" -ceq 'name = "mmhmem-read-routing"') {$hookElement=$group; break}
+        }
+    }
+    if (-not $hookElement) {$failures.Add('~/.vibe/hooks.toml has no mmhmem-read-routing element in its [[hooks]] array')}
+    else {
+        $keys=@($hookElement | ForEach-Object {if ($_ -cmatch '^([A-Za-z0-9_-]+)\s*=') {$Matches[1]}} | Sort-Object) -join ' '
+        if ($keys -cne 'command match name timeout type') {
+            $failures.Add("mmhmem's hook element has '$keys', expected only name, type, match, command, timeout")
+        }
+        $lineOf={param($key) "$(@($hookElement | Where-Object {$_ -cmatch "^$key\s*="}) | Select-Object -First 1)"}
+        if ("$(& $lineOf 'type')" -cne 'type = "pre_tool"') {$failures.Add("mmhmem's hook element is not a pre_tool hook: '$(& $lineOf 'type')'")}
+        # The matcher's backslash is single in the literal string
+        # toml_edit writes, doubled in a basic string; either loads.
+        $matchValue='re:^(file_system\.)?(read_file|bash|git_bash|powershell|process_start)$'
+        $escapedValue=$matchValue.Replace('\','\\')
+        $matchLine="$(& $lineOf 'match')"
+        if ($matchLine -cne "match = '$matchValue'" -and $matchLine -cne "match = `"$escapedValue`"") {
+            $failures.Add("mmhmem's hook element matches '$matchLine', expected Vibe's read and shell tools and no MCP tool")
+        }
+        if ("$(& $lineOf 'timeout')" -cne 'timeout = 10.0') {$failures.Add("mmhmem's hook element waits '$(& $lineOf 'timeout')', expected 10.0 seconds")}
+        if ($hookText -cmatch '(?m)^\s*strict\s*=') {$failures.Add("mmhmem's hook element sets strict: Vibe must fail open")}
+        # The command runs the installed binary as `hook vibe`, quoted for
+        # the shell Vibe runs hooks with (the POSIX form, or PowerShell's
+        # call-operator form when no Git Bash is found). toml_edit writes
+        # the line as a basic string — backslashes escaped — or a literal
+        # string when the command holds neither.
+        $commandLine="$(& $lineOf 'command')"
+        $shapes=@()
+        foreach ($quoted in @($false,$true)) {
+            $text=$(if ($quoted) {"'$Program'"} else {$Program})
+            foreach ($call in @('','& ')) {
+                $command=$call+$text+' hook vibe'
+                $shapes+="command = `"$($command.Replace('\','\\'))`""
+                if ($command -notmatch "'") {$shapes+="command = '$command'"}
+            }
+        }
+        if (-not (@($shapes | Where-Object {$_ -ceq $commandLine}).Count)) {
+            $failures.Add("mmhmem's hook element runs '$commandLine', expected '$Program hook vibe' (quoted for the shell Vibe uses)")
+        }
+    }
+    if (-not (Test-Path -LiteralPath $skill -PathType Leaf)) {
+        $failures.Add('~/.vibe/skills/unified-memory/SKILL.md is missing')
+    } else {
+        $guide=[IO.File]::ReadAllText($skill)
+        if (-not $guide.StartsWith('---')) {$failures.Add('~/.vibe/skills/unified-memory/SKILL.md is not the memory guide (no frontmatter)')}
+        if (-not $guide.Contains('name: unified-memory')) {$failures.Add('~/.vibe/skills/unified-memory/SKILL.md is not the unified-memory skill')}
+    }
     $agent=$null
     if ($Record -and $Record.agents) {$agent=$Record.agents.vibe}
     if (-not $agent) {$failures.Add('the install record has no vibe entry');return ,$failures.ToArray()}
-    if ($agent.features.mcp -ne $true -or $agent.features.instructions -ne $true) {$failures.Add('vibe is not recorded with shared memory and the instructions on')}
+    foreach ($feature in @('mcp','skill','instructions','read_hook')) {
+        if ($agent.features.$feature -ne $true) {$failures.Add("vibe is not recorded with $feature on")}
+    }
     $shown={param($m) "$($m.kind) $($m.file) $(@($m.key) -join '/') $($m.matcher) $($m.state)"}
     $managed=@($agent.managed | Where-Object {$_} | ForEach-Object {& $shown $_})
     $want=@((& $shown ([pscustomobject]@{kind='toml_array_element';file=$config;key=@('mcp_servers');matcher='mmhmem_server';state='done'})),
-        (& $shown ([pscustomobject]@{kind='markdown_section';file=$notes;key=$null;matcher=$null;state='done'})))
+        (& $shown ([pscustomobject]@{kind='file';file=$skill;key=$null;matcher=$null;state='done'})),
+        (& $shown ([pscustomobject]@{kind='markdown_section';file=$notes;key=$null;matcher=$null;state='done'})),
+        (& $shown ([pscustomobject]@{kind='toml_array_element';file=$hooks;key=@('hooks');matcher='mmhmem_read_hook';state='done'})))
     if (($managed -join ' | ') -cne ($want -join ' | ')) {$failures.Add("vibe manages '$($managed -join ' | ')', expected '$($want -join ' | ')'")}
     $pending=@($agent.pending_user_steps | Where-Object {$_})
     if ($pending.Count) {$failures.Add("vibe has steps left for the user: $($pending -join ', ')")}
@@ -796,7 +877,8 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
         $outcome=Get-CheckOutcome $agent $step
         if ($outcome -cne 'pass') {$failures.Add("vibe check step $step is '$outcome', expected 'pass'")}
     }
-    # Vibe has no command to ask and no read hook: both steps stay skipped.
+    # Vibe has no command to ask, and without a worker model the hook
+    # sample stays skipped (the report says the hook stays inactive).
     foreach ($step in @('agent_command','hook_sample')) {
         $outcome=Get-CheckOutcome $agent $step
         if ($outcome -cne 'skipped') {$failures.Add("vibe check step $step is '$outcome', expected 'skipped'")}
@@ -806,6 +888,7 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
     if (-not $Output.Contains($line)) {$failures.Add("the output has no line '$line'")}
     $note=[string][char]0x25CF+' Vibe '+[char]0x2014+' Vibe has no command that lists its servers, so only its settings file was checked'
     if (-not $Output.Contains($note)) {$failures.Add("the output has no line '$note'")}
+    if (-not $Output.Contains('stays inactive until a worker model is set up')) {$failures.Add('the output does not say the read hook stays inactive without a worker model')}
     if (-not $Output.Contains('Vibe: start a new session.')) {$failures.Add('the output does not say: Vibe: start a new session.')}
     if ($Output -match 'Vibe was skipped') {$failures.Add('the output says Vibe was skipped')}
     return ,$failures.ToArray()

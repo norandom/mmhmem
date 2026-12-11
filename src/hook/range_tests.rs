@@ -59,6 +59,10 @@ fn native(harness: Harness, dir: &Path, file: &Path, range: Value) -> Value {
             "input": with(json!({"path": file}), range)}),
         Harness::Antigravity => json!({"conversationId": "c", "workspacePaths": [dir],
             "toolCall": {"name": "read_file", "args": with(json!({"Path": file}), range)}}),
+        // Vibe's `offset` is zero-indexed: 0 is the first line.
+        Harness::Vibe => json!({"hook_event_name": "pre_tool", "session_id": "s",
+            "cwd": dir, "tool_name": "file_system.read_file", "tool_call_id": "c",
+            "tool_input": with(json!({"file_path": file}), range)}),
         Harness::Codex => unreachable!("Codex has no native read tool"),
     }
 }
@@ -70,6 +74,9 @@ fn shell(harness: Harness, dir: &Path, command: &str) -> Value {
             "tool_name": "Bash", "tool_input": {"command": command}}),
         Harness::OpenCode => json!({"tool": "shell", "cwd": dir, "sessionID": "s",
             "input": {"command": command}}),
+        Harness::Vibe => json!({"hook_event_name": "pre_tool", "session_id": "s",
+            "cwd": dir, "tool_name": "bash", "tool_call_id": "c",
+            "tool_input": {"command": command}}),
         Harness::Antigravity => unreachable!("Antigravity's shell is not a read"),
     }
 }
@@ -115,6 +122,10 @@ fn native_ranges_at_the_threshold_redirect_and_one_line_less_passes() {
         ),
         (Harness::Antigravity, json!({"StartLine": 2}), REDIRECT),
         (Harness::Antigravity, json!({"EndLine": T - 1}), RANGE),
+        (Harness::Vibe, json!({"offset": 0, "limit": T}), REDIRECT),
+        (Harness::Vibe, json!({"offset": 5, "limit": T - 1}), RANGE),
+        (Harness::Vibe, json!({"limit": 2000}), REDIRECT),
+        (Harness::Vibe, json!({"offset": 2}), REDIRECT),
     ];
     for (harness, range, want) in cases {
         let event = native(harness, d, &long, range);
@@ -137,7 +148,12 @@ fn shell_ranges_at_the_threshold_redirect_and_short_tails_pass() {
         (format!("tail -n {T} long.txt"), REDIRECT),
         ("cat long.txt".to_string(), REDIRECT),
     ];
-    for harness in [Harness::Claude, Harness::Codex, Harness::OpenCode] {
+    for harness in [
+        Harness::Claude,
+        Harness::Codex,
+        Harness::OpenCode,
+        Harness::Vibe,
+    ] {
         for (command, want) in &cases {
             let event = shell(harness, d, command);
             assert_eq!(

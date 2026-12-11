@@ -394,12 +394,15 @@ fn vibe_step(doc: &str) -> String {
         .unwrap_or_else(|| panic!("{doc} has no Vibe next step"))
 }
 
-/// vibe-native-setup task 5 (Requirements 1.1, 2.1, 4.3, 6.1, 6.2 and 6.4):
-/// the README and the installation guide say that setup configures Vibe
-/// itself (its server element in `~/.vibe/config.toml` and its
-/// instructions in `~/.vibe/AGENTS.md`), that both Vibe apps read the
-/// files, and that only a new session is left. The guide also says Vibe
-/// is checked without a command of its own. The manual example is valid
+/// vibe-read-hook task 6 (Requirements 6.1, 6.3 and 6.4) over
+/// vibe-native-setup task 5 (Requirements 1.1, 2.1, 4.3, 6.1, 6.2 and
+/// 6.4): the README and the installation guide say that setup configures
+/// Vibe itself (its server element in `~/.vibe/config.toml`, its
+/// instructions in `~/.vibe/AGENTS.md`, its read-routing hook in
+/// `~/.vibe/hooks.toml` and the memory guide in `~/.vibe/skills/`),
+/// that both Vibe apps read the files, and that only a new session is
+/// left. The guide also says Vibe is checked without a command of its
+/// own and that the hook is on by default. The manual example is valid
 /// TOML with the element keys Vibe needs: a list `command`, which Vibe
 /// starts verbatim, and the stdio transport.
 #[test]
@@ -410,7 +413,12 @@ fn vibe_guidance_says_setup_configures_it_and_only_a_new_session_is_left() {
             step.starts_with("- **Vibe**: start a new session."),
             "{doc}: {step}"
         );
-        for file in ["~/.vibe/config.toml", "~/.vibe/AGENTS.md"] {
+        for file in [
+            "~/.vibe/config.toml",
+            "~/.vibe/AGENTS.md",
+            "~/.vibe/hooks.toml",
+            "~/.vibe/skills/unified-memory/",
+        ] {
             assert!(
                 step.contains(file),
                 "{doc}: the Vibe step names {file}: {step}"
@@ -420,6 +428,14 @@ fn vibe_guidance_says_setup_configures_it_and_only_a_new_session_is_left() {
             step.contains("CLI and Vibe Desktop"),
             "{doc}: both apps read the same files: {step}"
         );
+        assert!(
+            step.contains("All four features are on by default"),
+            "{doc}: the four features are the defaults: {step}"
+        );
+        assert!(
+            step.contains("hooks bind when a session starts"),
+            "{doc}: the hook needs a new session: {step}"
+        );
     }
     // Only the guide has room for the rule.
     let checks = items(&read("docs/installation.md"))
@@ -427,6 +443,12 @@ fn vibe_guidance_says_setup_configures_it_and_only_a_new_session_is_left() {
         .find(|i| i.starts_with("After applying,"))
         .expect("the guide has the checks paragraph");
     assert!(checks.contains("Vibe have no"), "{checks}");
+    // The hook section lists Vibe among its defaults (Req 6.1).
+    let hook = items(&read("docs/installation.md"))
+        .into_iter()
+        .find(|i| i.starts_with("The read-routing hook sends"))
+        .expect("the guide has the hook paragraph");
+    assert!(hook.contains("OpenCode, Antigravity and Vibe"), "{hook}");
     let example = "deploy/examples/vibe-config.toml";
     let manual = items(&read("docs/installation.md"))
         .into_iter()

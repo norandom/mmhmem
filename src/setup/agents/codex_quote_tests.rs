@@ -201,7 +201,10 @@ fn a_path_that_cannot_be_quoted_is_refused_before_writing() {
         let r = rig(os, binary);
         let err = r.plan().expect_err(binary);
         let message = err.to_string();
-        assert!(message.contains("Codex"), "{message}");
+        assert!(
+            message.starts_with("the read hook cannot run mmhmem from"),
+            "{message}"
+        );
         assert!(message.contains("control character"), "{message}");
         assert!(!Path::new(&r.hooks()).exists());
     }

@@ -42,6 +42,8 @@ const USER_NOTES: &str = include_str!("fixtures/setup/agents/vibe/agents-md-othe
 
 const CONFIG: &str = ".vibe/config.toml";
 const NOTES: &str = ".vibe/AGENTS.md";
+const SKILL: &str = ".vibe/skills/unified-memory/SKILL.md";
+const HOOKS: &str = ".vibe/hooks.toml";
 
 /// What the results must say about the Vibe check (Requirement 4.3).
 const NOTE: &str = "● Vibe — Vibe has no command that lists its servers, so only its \
@@ -251,38 +253,72 @@ fn vibe(record: &serde_json::Value) -> &serde_json::Value {
     &record["agents"]["vibe"]
 }
 
-/// The record lists both entries and both features, with no step to do.
-fn assert_recorded(home: &Home, created_files: bool) {
+/// The record lists all four features, with no step to do.
+fn assert_features(home: &Home) {
     let record = home.record();
     assert_eq!(
         vibe(&record)["features"],
-        json!({"mcp": true, "instructions": true})
-    );
-    let managed = vibe(&record)["managed"].as_array().unwrap();
-    assert_eq!(managed.len(), 2, "{managed:?}");
-    assert_eq!(managed[0]["kind"], "toml_array_element", "{}", managed[0]);
-    assert_eq!(managed[0]["file"], json!(home.path(CONFIG)));
-    assert_eq!(managed[0]["key"], json!(["mcp_servers"]));
-    assert_eq!(managed[0]["matcher"], "mmhmem_server");
-    assert_eq!(
-        managed[0]["managed_keys"],
-        json!(["name", "transport", "command", "args"])
-    );
-    assert_eq!(managed[1]["kind"], "markdown_section", "{}", managed[1]);
-    assert_eq!(managed[1]["file"], json!(home.path(NOTES)));
-    assert_eq!(managed[1]["section"], "routing");
-    // `created_file` is left out of the record when it is false.
-    assert!(
-        managed.iter().all(|e| {
-            e["state"] == "done" && e["created_file"].as_bool().unwrap_or(false) == created_files
-        }),
-        "{managed:?}"
+        json!({"mcp": true, "skill": true, "instructions": true, "read_hook": true})
     );
     assert_eq!(vibe(&record)["pending_user_steps"], json!([]));
 }
 
+/// The record lists all four managed entries in feature order: the
+/// identifying fields of each, and `created_file` — left out of the
+/// record when it is false — following the install for the shared
+/// files, always true for the skill and the hook file mmhmem owns.
+fn assert_managed(home: &Home, created_files: bool) {
+    let record = home.record();
+    let managed = vibe(&record)["managed"].as_array().unwrap().clone();
+    // The record's own `created_file`, against what it must be: true for
+    // the skill and the hook file mmhmem owns, the install's answer for
+    // the two shared files (a false is omitted from the record).
+    let created = |n: usize| {
+        json!(if n == 1 || n == 3 {
+            true
+        } else {
+            created_files
+        })
+    };
+    let seen: Vec<serde_json::Value> = managed
+        .iter()
+        .map(|e| {
+            json!({
+                "kind": e["kind"], "file": e["file"], "key": e["key"],
+                "matcher": e["matcher"], "managed_keys": e["managed_keys"],
+                "section": e["section"], "state": e["state"],
+                "created_file": e.get("created_file").cloned().unwrap_or(json!(false)),
+            })
+        })
+        .collect();
+    let want = json!([
+        {"kind": "toml_array_element", "file": home.path(CONFIG),
+         "key": ["mcp_servers"], "matcher": "mmhmem_server",
+         "managed_keys": ["name", "transport", "command", "args"],
+         "section": null, "state": "done", "created_file": created(0)},
+        {"kind": "file", "file": home.path(SKILL),
+         "key": null, "matcher": null, "managed_keys": null,
+         "section": null, "state": "done", "created_file": created(1)},
+        {"kind": "markdown_section", "file": home.path(NOTES),
+         "key": null, "matcher": null, "managed_keys": null,
+         "section": "routing", "state": "done", "created_file": created(2)},
+        {"kind": "toml_array_element", "file": home.path(HOOKS),
+         "key": ["hooks"], "matcher": "mmhmem_read_hook",
+         "managed_keys": ["name", "type", "match", "command", "timeout"],
+         "section": null, "state": "done", "created_file": created(3)},
+    ]);
+    assert_eq!(json!(seen), want, "{managed:?}");
+}
+
+/// The record lists all four entries and features, with no step to do.
+fn assert_recorded(home: &Home, created_files: bool) {
+    assert_features(home);
+    assert_managed(home, created_files);
+}
+
 /// The check passed its five steps and skipped the two Vibe has no
-/// counterpart for.
+/// counterpart for: no listing command, and a hook sample that stays
+/// inactive without a worker model.
 fn assert_checked(home: &Home) {
     let last = vibe(&home.record())["last_check"].clone();
     assert_eq!(last["result"], "pass", "{last}");
@@ -309,11 +345,69 @@ fn assert_checked(home: &Home) {
     }
 }
 
-/// The record lists both entries, both features and no step to do; the check
-/// passed its five steps and skipped the two Vibe has no counterpart for.
+/// The record lists all four entries, features and no step to do; the
+/// check passed its five steps and skipped the two Vibe has no
+/// counterpart for.
 fn assert_installed(home: &Home, created_files: bool) {
     assert_recorded(home, created_files);
     assert_checked(home);
+}
+
+/// The hook element Vibe loads: one fail-open pre_tool hook (vibe-read-hook
+/// Requirement 2.1).
+fn assert_hook_element(home: &Home) {
+    let hooks = mmhmem::setup::edit::toml::element::get_element_json(
+        &home.read(HOOKS),
+        &["hooks"],
+        "mmhmem-read-routing",
+    )
+    .unwrap()
+    .expect("the hook element");
+    assert_eq!(hooks["type"], json!("pre_tool"));
+    assert_eq!(
+        hooks["match"],
+        json!("re:^(file_system\\.)?(read_file|bash|git_bash|powershell|process_start)$")
+    );
+    assert_eq!(hooks["timeout"], json!({"$float": "10.0"}));
+    assert_eq!(hooks["strict"], json!(null), "Vibe must fail open");
+    assert_eq!(
+        hooks["command"],
+        json!(format!("{} hook vibe", home.program()))
+    );
+}
+
+/// The review never showed the settings file's contents (Requirement 1.5);
+/// the four change summaries, the check's result — which says what it
+/// could not ask, and that the hook stays inactive without a worker
+/// model — and only a new session left (vibe-read-hook Req 5.2, 6.3).
+fn assert_install_output(output: &str) {
+    assert!(
+        !output.contains("[[mcp_servers]]") && !output.contains("transport ="),
+        "{output}"
+    );
+    assert!(
+        output.contains("Let Vibe use mmhmem (adds mmhmem to Vibe's server list in "),
+        "{output}"
+    );
+    assert!(
+        output.contains("Tell Vibe how to use the shared memory"),
+        "{output}"
+    );
+    assert!(output.contains("Give Vibe the memory guide"), "{output}");
+    assert!(
+        output.contains("Send Vibe's large file reads through mmhmem"),
+        "{output}"
+    );
+    assert!(
+        output.contains("✔ Vibe — mmhmem connected, 10 tools"),
+        "{output}"
+    );
+    assert!(output.contains(NOTE), "{output}");
+    assert!(
+        output.contains("stays inactive until a worker model is set up"),
+        "{output}"
+    );
+    assert!(output.contains("Vibe: start a new session."), "{output}");
 }
 
 #[test]
@@ -331,27 +425,16 @@ fn a_clean_install_writes_both_files_passes_the_check_and_records_both() {
         ) && notes.ends_with("<!-- mmhmem:routing:end -->\n"),
         "{notes}"
     );
-    // The review never showed the settings file's contents (Requirement 1.5).
-    assert!(
-        !output.contains("[[mcp_servers]]") && !output.contains("transport ="),
-        "{output}"
+    // The skill is the embedded guide verbatim (vibe-read-hook Req 4.1).
+    assert_eq!(
+        home.read(SKILL),
+        include_str!("../deploy/skills/unified-memory/SKILL.md")
     );
-    assert!(
-        output.contains("Let Vibe use mmhmem (adds mmhmem to Vibe's server list in "),
-        "{output}"
-    );
-    assert!(
-        output.contains("Tell Vibe how to use the shared memory"),
-        "{output}"
-    );
-    // The check started the element's command and says what it could not
-    // ask (Requirements 4.1 and 4.3); only a new session is left (6.2).
-    assert!(
-        output.contains("✔ Vibe — mmhmem connected, 10 tools"),
-        "{output}"
-    );
-    assert!(output.contains(NOTE), "{output}");
-    assert!(output.contains("Vibe: start a new session."), "{output}");
+    // The hook element Vibe loads: one fail-open pre_tool hook.
+    assert_hook_element(&home);
+    // The review, the check's result and the next steps (Requirements
+    // 1.5, 4.1, 4.3 and 6.2; vibe-read-hook Requirements 5.2 and 6.3).
+    assert_install_output(&output);
     let record = home.record();
     let agents: Vec<&String> = record["agents"].as_object().unwrap().keys().collect();
     assert_eq!(agents, ["vibe"], "only Vibe is installed");
@@ -408,7 +491,11 @@ fn an_inline_servers_array_skips_vibe_and_writes_nothing() {
     let agent = &vibe(&record);
     assert_eq!(agent["features"], json!({}), "{agent}");
     assert_eq!(agent["managed"], json!([]), "{agent}");
-    assert_eq!(agent["skipped"], json!(["mcp", "instructions"]), "{agent}");
+    assert_eq!(
+        agent["skipped"],
+        json!(["mcp", "skill", "instructions", "read_hook"]),
+        "{agent}"
+    );
 }
 
 #[test]
@@ -436,9 +523,11 @@ fn servers_switched_off_in_vibe_fail_the_check_and_the_files_are_restored() {
         !home.path(NOTES).exists(),
         "the instruction file is gone again"
     );
+    assert!(!home.path(SKILL).exists(), "the skill file is gone again");
+    assert!(!home.path(HOOKS).exists(), "the hook file is gone again");
     // The rollback took the tool out of the record as well, so the next run
-    // offers both features again: once the servers are switched back on,
-    // Vibe is set up over the user's settings file.
+    // offers all four features again: once the servers are switched back
+    // on, Vibe is set up over the user's settings file.
     let record = home.record();
     assert_eq!(record["agents"], json!({}), "{record}");
     home.write(CONFIG, "enable_mcp = true\n");
@@ -450,7 +539,7 @@ fn servers_switched_off_in_vibe_fail_the_check_and_the_files_are_restored() {
     );
     let record = home.record();
     let managed = vibe(&record)["managed"].as_array().unwrap();
-    assert_eq!(managed.len(), 2, "{managed:?}");
+    assert_eq!(managed.len(), 4, "{managed:?}");
 }
 
 /// Seeds the user's own settings file and instruction file, installs over
@@ -469,9 +558,9 @@ fn install_over_user_files(home: &Home) -> (PathBuf, PathBuf) {
     (config, notes)
 }
 
-/// "Remove mmhmem" from the menu: the review lists the removal from both
-/// files, then it is confirmed. The results.
-fn remove(home: &Home, files: [&Path; 2]) -> Progress {
+/// "Remove mmhmem" from the menu: the review lists the removal from the
+/// four files, then it is confirmed. The results.
+fn remove(home: &Home, files: [&Path; 4]) -> Progress {
     let mut flow = Flow::load(home.deps());
     flow.set_newest(Newest::Unknown);
     assert_eq!(flow.begin(&HomeAction::Remove), Next::Review);
@@ -494,11 +583,13 @@ fn remove(home: &Home, files: [&Path; 2]) -> Progress {
 fn removing_mmhmem_takes_out_the_element_and_leaves_the_rest_byte_identical() {
     let home = Home::new();
     let (config, notes) = install_over_user_files(&home);
-    let progress = remove(&home, [&config, &notes]);
+    let skill = home.path(SKILL);
+    let hooks = home.path(HOOKS);
+    let progress = remove(&home, [&config, &skill, &notes, &hooks]);
     assert_eq!(progress.code, 0, "{progress:#?}");
     let lines = progress.all_lines();
     assert!(
-        lines.contains(&"Vibe: 2 change(s) made.".to_owned()),
+        lines.contains(&"Vibe: 4 change(s) made.".to_owned()),
         "{lines:?}"
     );
     assert_eq!(
@@ -506,10 +597,13 @@ fn removing_mmhmem_takes_out_the_element_and_leaves_the_rest_byte_identical() {
         Some("mmhmem was removed.")
     );
     assert!(progress.next_steps.is_empty(), "{progress:#?}");
-    // Everything else in both files is byte for byte as the user had it
-    // (Requirement 5.2); nothing of Vibe is left in the record.
+    // Everything else in the user's two files is byte for byte as the user
+    // had it (Requirement 5.2); the two files mmhmem owns are gone; nothing
+    // of Vibe is left in the record.
     assert_eq!(home.read(CONFIG), OTHER_SERVERS);
     assert_eq!(home.read(NOTES), USER_NOTES);
+    assert!(!home.path(SKILL).exists(), "the skill file is deleted");
+    assert_eq!(home.read(HOOKS), "", "the hook element was the whole file");
     assert_eq!(home.store().load().unwrap(), None);
     assert!(!home.binary().exists());
 }
@@ -548,15 +642,23 @@ fn an_install_made_before_vibe_is_offered_vibe_by_the_update() {
         .iter()
         .flat_map(|g| g.items.iter().map(|i| i.summary.clone()))
         .collect();
-    assert_eq!(review.len(), 2, "{review:?}");
+    assert_eq!(review.len(), 4, "{review:?}");
     assert!(review[0].starts_with("Let Vibe use mmhmem"), "{review:?}");
-    assert!(review[1].starts_with("Tell Vibe how to use"), "{review:?}");
+    assert!(
+        review[1].starts_with("Give Vibe the memory guide"),
+        "{review:?}"
+    );
+    assert!(review[2].starts_with("Tell Vibe how to use"), "{review:?}");
+    assert!(
+        review[3].starts_with("Send Vibe's large file reads"),
+        "{review:?}"
+    );
     assert_eq!(flow.confirm(), Confirmed::Done);
     let progress = flow.progress().unwrap();
     assert_eq!(progress.code, 0, "{progress:#?}");
     let lines = progress.all_lines();
     assert!(
-        lines.contains(&"Vibe: 2 change(s) made.".to_owned()),
+        lines.contains(&"Vibe: 4 change(s) made.".to_owned()),
         "{lines:?}"
     );
     assert!(lines.iter().any(|l| l.starts_with("✔ Vibe")), "{lines:?}");
@@ -615,7 +717,12 @@ fn the_install_command_run_again_offers_vibe_to_an_install_made_before_it() {
         said.contains("+ Tell Vibe how to use the shared memory"),
         "{said}"
     );
-    assert!(said.contains("Vibe: 2 change(s) made."), "{said}");
+    assert!(said.contains("+ Give Vibe the memory guide"), "{said}");
+    assert!(
+        said.contains("+ Send Vibe's large file reads through mmhmem"),
+        "{said}"
+    );
+    assert!(said.contains("Vibe: 4 change(s) made."), "{said}");
     assert!(said.lines().any(|l| l.starts_with("✔ Vibe")), "{said}");
     assert_installed(&home, true);
     let after = home.record();

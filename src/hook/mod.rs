@@ -16,6 +16,7 @@ mod range;
 pub mod shell;
 mod shell_range;
 pub mod state;
+mod vibe;
 
 pub use range::LineRange;
 

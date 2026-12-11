@@ -57,9 +57,10 @@ left for you to do:
   on by default because ZCode has no read-routing hook yet.
 - **Vibe**: start a new session. Setup configures Vibe itself: mmhmem's
   server entry in `~/.vibe/config.toml` and its instructions in
-  `~/.vibe/AGENTS.md`, the files both Vibe apps — the CLI and Vibe
-  Desktop — read. Vibe offers only these two; the instructions are on by
-  default because Vibe has no mmhmem read-routing hook yet.
+  `~/.vibe/AGENTS.md`, the read-routing hook in `~/.vibe/hooks.toml` and
+  the memory guide in `~/.vibe/skills/unified-memory/`, the files both
+  Vibe apps — the CLI and Vibe Desktop — read. All four features are on
+  by default; hooks bind when a session starts.
 
 The read-routing hook sends reads of 150 lines or more (whole files, or line
 ranges that large) to `smart_read`. It needs a worker model; without one it stays inactive and setup says so.

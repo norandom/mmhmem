@@ -11,6 +11,10 @@
 //! only `'` is special (`'"'"'`). A path with a control character (a line
 //! break could end the command) or that is not Unicode is refused.
 //!
+//! Vibe runs its hooks in Git Bash when one is resolvable and PowerShell
+//! otherwise (vibe-read-hook research.md §2), so `vibe_command` takes the
+//! resolved `bash` presence and picks the same two forms.
+//!
 //! Reading back is a small tokenizer for each shell that accepts plain
 //! words, single- and double-quoted strings and (POSIX) backslash escapes,
 //! and rejects anything that would expand or run more (`$`, backticks,
@@ -55,21 +59,49 @@ pub fn codex_command(binary: &Path, os: Os) -> Result<String, UnquotablePath> {
         return Err(UnquotablePath::ControlCharacter);
     }
     if os == Os::Windows {
-        let mut quoted = String::with_capacity(bin.len() + 2);
-        for c in bin.chars() {
-            quoted.push(c);
-            if PS_SINGLE.contains(&c) {
-                quoted.push(c);
-            }
-        }
-        return Ok(format!("& '{quoted}' hook codex"));
+        return Ok(powershell_hook(bin, "codex"));
     }
+    Ok(posix_hook(bin, "codex"))
+}
+
+/// `<binary> hook vibe`, quoted for the shell Vibe runs hooks with on
+/// `os` (vibe-read-hook research.md §2): the POSIX form — also in Git
+/// Bash — except on Windows that has no `bash.exe` Vibe could resolve
+/// (`bash`: whether one was found), where it is PowerShell's
+/// call-operator form instead.
+pub fn vibe_command(binary: &Path, os: Os, bash: bool) -> Result<String, UnquotablePath> {
+    let bin = binary.to_str().ok_or(UnquotablePath::NotUnicode)?;
+    if bin.chars().any(char::is_control) {
+        return Err(UnquotablePath::ControlCharacter);
+    }
+    if os == Os::Windows && !bash {
+        return Ok(powershell_hook(bin, "vibe"));
+    }
+    Ok(posix_hook(bin, "vibe"))
+}
+
+/// `<bin> hook <harness>`, bare when every character is plain, else
+/// single-quoted with the POSIX `'\''` quoting.
+fn posix_hook(bin: &str, harness: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c);
     if !bin.is_empty() && bin.chars().all(plain) {
-        Ok(format!("{bin} hook codex"))
+        format!("{bin} hook {harness}")
     } else {
-        Ok(format!("'{}' hook codex", bin.replace('\'', "'\"'\"'")))
+        format!("'{}' hook {harness}", bin.replace('\'', "'\"'\"'"))
     }
+}
+
+/// `& '<bin>' hook <harness>`: PowerShell's call operator, each of
+/// PowerShell's single quotes doubled inside.
+fn powershell_hook(bin: &str, harness: &str) -> String {
+    let mut quoted = String::with_capacity(bin.len() + 2);
+    for c in bin.chars() {
+        quoted.push(c);
+        if PS_SINGLE.contains(&c) {
+            quoted.push(c);
+        }
+    }
+    format!("& '{quoted}' hook {harness}")
 }
 
 /// The words of `command` under PowerShell, then under POSIX shell rules:

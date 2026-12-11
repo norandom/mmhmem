@@ -51,7 +51,12 @@ pub(super) fn want(features: &[Feature]) -> Selection {
 }
 
 pub(super) fn all() -> Selection {
-    want(&[Feature::Mcp, Feature::Instructions])
+    want(&[
+        Feature::Mcp,
+        Feature::Skill,
+        Feature::Instructions,
+        Feature::ReadHook,
+    ])
 }
 
 pub(super) fn mcp() -> Selection {
@@ -173,11 +178,12 @@ fn the_files_sit_under_the_vibe_home_and_follow_vibe_home() {
 }
 
 #[test]
-fn vibes_defaults_are_memory_and_instructions_and_the_others_keep_theirs() {
+fn vibes_defaults_are_its_own_four_features_and_the_others_keep_theirs() {
     let fx = fx();
     let registry = crate::setup::agents::Registry::builtin(&fx.agent.binary);
-    // Vibe and ZCode say their own defaults; every other tool keeps the
-    // menu's rule (memory, plus the read hook where there is one).
+    // Vibe and ZCode say their own defaults (Vibe's are all four of its
+    // features, vibe-read-hook Requirement 6.1); every other tool keeps
+    // the menu's rule (memory, plus the read hook where there is one).
     for agent in registry
         .agents()
         .filter(|a| !matches!(a.id(), AgentId::Vibe | AgentId::Zcode))
@@ -190,7 +196,12 @@ fn vibes_defaults_are_memory_and_instructions_and_the_others_keep_theirs() {
     }
     assert_eq!(
         registry.get(AgentId::Vibe).unwrap().default_features(),
-        vec![Feature::Mcp, Feature::Instructions]
+        vec![
+            Feature::Mcp,
+            Feature::Skill,
+            Feature::Instructions,
+            Feature::ReadHook
+        ]
     );
     assert_eq!(
         registry.get(AgentId::Zcode).unwrap().default_features(),
@@ -327,37 +338,6 @@ fn a_missing_settings_file_is_created_with_only_the_mmhmem_element() {
     assert_eq!(rec.managed.len(), 1);
     assert!(rec.managed[0].created_file);
     assert_eq!(rec.managed[0].missing_parents, Some(2));
-}
-
-#[test]
-fn both_features_are_recorded_and_an_unchanged_install_replans_to_nothing() {
-    let mut fx = fx();
-    let changes = fx.install(&all());
-    assert_eq!(changes.len(), 2);
-    assert_eq!(changes[1].file, fx.path(NOTES));
-    let targets: Vec<Target> = fx
-        .rec()
-        .unwrap()
-        .managed
-        .into_iter()
-        .map(|e| e.target)
-        .collect();
-    assert!(matches!(
-        &targets[1],
-        Target::MarkdownSection { file, section }
-            if *file == fx.path(NOTES) && section.as_str() == "routing"
-    ));
-    fx.replans_to_nothing(&all());
-    // The section every agent gets: start marker, the newline mmhmem added
-    // before it, the body, the end marker.
-    let body = crate::setup::assets::ROUTING_INSTRUCTIONS.text;
-    assert_eq!(
-        fx.read(NOTES),
-        format!(
-            "<!-- mmhmem:routing:start -->\n<!-- mmhmem:routing:prefix=none -->\n\
-             {body}<!-- mmhmem:routing:end -->\n"
-        )
-    );
 }
 
 /// The golden file with LF and with CRLF line endings.

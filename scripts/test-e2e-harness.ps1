@@ -434,35 +434,64 @@ try {
     Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program "$zcOutput`nZCode was skipped: fallback") 1 'a skipped ZCode fails' 'ZCode was skipped'
     Assert-Failures (Get-ZcodeFailures $zcHome (& $zcRecord @() '' '') $program ($zcOutput.Replace($zcNote,''))) 1 'the settings-file-only note missing fails' 'settings file was checked'
 
-    # ---- vibe (vibe-native-setup): what the scenario asserts after the
-    # install. No fake program: detection may only ask for `--version`.
+    # ---- vibe (vibe-native-setup, vibe-read-hook): what the scenario
+    # asserts after the install. No fake program: detection may only ask
+    # for `--version`.
     $vbHome=Join-Path $work 'vibe-home'
     $vbConfig=[IO.Path]::GetFullPath((Join-Path $vbHome '.vibe/config.toml'))
     $vbNotes=[IO.Path]::GetFullPath((Join-Path $vbHome '.vibe/AGENTS.md'))
+    $vbHooks=[IO.Path]::GetFullPath((Join-Path $vbHome '.vibe/hooks.toml'))
+    $vbSkill=[IO.Path]::GetFullPath((Join-Path $vbHome '.vibe/skills/unified-memory/SKILL.md'))
     New-Item -ItemType Directory -Path (Split-Path -Parent $vbConfig) -Force | Out-Null
+    New-Item -ItemType Directory -Path (Split-Path -Parent $vbSkill) -Force | Out-Null
     $vbProgram=[IO.Path]::GetFullPath((Join-Path $vbHome 'bin/mmhmem'))
     $writeVibeConfig={param($extra) Write-Utf8 $vbConfig ("[[mcp_servers]]`nname = `"mmhmem`"`ntransport = `"stdio`"`ncommand = [`"$vbProgram`"]`nargs = [`"stdio`"]`n$extra")}
+    # The hook element: a fail-open pre_tool hook over Vibe's own tools.
+    # The matcher is a TOML literal string, as toml_edit writes a value
+    # with a backslash; the command's path is escaped in the basic string
+    # when it carries backslashes (Windows), as toml_edit writes it.
+    $vbMatcher='re:^(file_system\.)?(read_file|bash|git_bash|powershell|process_start)$'
+    $vbEscapedProgram=$vbProgram.Replace('\','\\')
+    $writeVibeHooks={param($extra) Write-Utf8 $vbHooks ("[[hooks]]`nname = `"mmhmem-read-routing`"`ntype = `"pre_tool`"`nmatch = '$vbMatcher'`ncommand = `"'$vbEscapedProgram' hook vibe`"`ntimeout = 10.0`n$extra")}
+    Write-Utf8 $vbSkill "---`nname: unified-memory`ndescription: Read files, optimize tokens, and resume/checkpoint work with mmhmem.`n---`n"
     $vbSteps=@('registration','handshake','tools_list','status_tool','agent_command','hook_sample','config_load')
     $vbRecord={param($pending,$step,$outcome)
         $details=@($vbSteps | ForEach-Object {[ordered]@{step=$_;outcome=$(if ($_ -ceq $step) {$outcome} elseif ($_ -in @('agent_command','hook_sample')) {'skipped'} else {'pass'})}})
         $managed=@([ordered]@{kind='toml_array_element';file=$vbConfig;key=@('mcp_servers');matcher='mmhmem_server';managed_keys=@('name','transport','command','args');sha256='a';backup=$null;state='done'},
-            [ordered]@{kind='markdown_section';file=$vbNotes;section='routing';sha256='b';backup=$null;state='done'})
-        $agent=[ordered]@{features=[ordered]@{mcp=$true;instructions=$true};managed=$managed;pending_user_steps=@($pending)
+            [ordered]@{kind='file';file=$vbSkill;sha256='b';backup=$null;created_file=$true;state='done'},
+            [ordered]@{kind='markdown_section';file=$vbNotes;section='routing';sha256='c';backup=$null;state='done'},
+            [ordered]@{kind='toml_array_element';file=$vbHooks;key=@('hooks');matcher='mmhmem_read_hook';managed_keys=@('name','type','match','command','timeout');sha256='d';backup=$null;created_file=$true;state='done'})
+        $agent=[ordered]@{features=[ordered]@{mcp=$true;skill=$true;instructions=$true;read_hook=$true};managed=$managed;pending_user_steps=@($pending)
             last_check=[ordered]@{at='2026-12-08T10:00:00Z';result='pass';details=$details}}
         ([ordered]@{schema=1;agents=[ordered]@{vibe=$agent}} | ConvertTo-Json -Depth 10) | ConvertFrom-Json
     }
     # U+2714, U+2014 and U+25CF, as the results print them.
     $vbConnected=[string][char]0x2714+' Vibe '+[char]0x2014+' mmhmem connected, 10 tools'
     $vbNote=[string][char]0x25CF+' Vibe '+[char]0x2014+' Vibe has no command that lists its servers, so only its settings file was checked'
-    $vbOutput="$vbConnected`n$vbNote`n`nDone. Next steps:`nVibe: start a new session.`n"
+    $vbInactive=[string][char]0x25CF+' Vibe '+[char]0x2014+' the read-routing hook is installed but stays inactive until a worker model is set up (choose "Worker model" in the menu)'
+    $vbOutput="$vbConnected`n$vbNote`n$vbInactive`n`nDone. Next steps:`nVibe: start a new session.`n"
     $vbNotesWithSection="# My notes`n<!-- mmhmem:routing:start -->`n<!-- mmhmem:routing:prefix=none -->`n# mmhmem file reading`n<!-- mmhmem:routing:end -->`n"
     & $writeVibeConfig ''
     Write-Utf8 $vbNotes $vbNotesWithSection
+    & $writeVibeHooks ''
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 0 'a complete Vibe install passes'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'registration' 'fail') $vbProgram $vbOutput) 1 'a failed check step fails' 'registration'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'config_load' 'fail') $vbProgram $vbOutput) 1 "Vibe's servers switched off fails the check" 'config_load'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'agent_command' 'pass') $vbProgram $vbOutput) 1 'agent_command must stay skipped (Vibe has no command)' 'agent_command'
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'hook_sample' 'pass') $vbProgram $vbOutput) 1 'hook_sample must stay skipped (no worker model in the e2e home)' 'hook_sample'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @('restart_vibe') '' '') $vbProgram $vbOutput) 1 'a step left for the user fails' 'restart_vibe'
+    # The hook element: a missing element, a strict flag and a command that
+    # runs something else all fail.
+    Write-Utf8 $vbHooks ''
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a missing hook element fails' 'mmhmem-read-routing element'
+    & $writeVibeHooks 'strict = true'
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a strict hook fails (Vibe must fail open)' 'strict'
+    & $writeVibeHooks ''
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') ($vbProgram+'x') $vbOutput) 1 'another program in the hook command fails' 'expected'
+    # The skill file: a missing guide fails.
+    Remove-Item -LiteralPath $vbSkill -Force
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a missing skill file fails' 'SKILL.md is missing'
+    Write-Utf8 $vbSkill "---`nname: unified-memory`ndescription: Read files, optimize tokens, and resume/checkpoint work with mmhmem.`n---`n"
     # A string command would be split like a shell line; only the list form.
     Write-Utf8 $vbConfig "[[mcp_servers]]`nname = `"mmhmem`"`ntransport = `"stdio`"`ncommand = `"$vbProgram`"`nargs = [`"stdio`"]`n"
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a string command fails' "command"

@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use super::Vibe;
 use super::tests::toml_path;
 use crate::setup::agents::check_tests::{Fx, fx, outcome, want};
-use crate::setup::agents::{AgentId, Feature};
+use crate::setup::agents::doubles::Reply;
+use crate::setup::agents::{Agent, AgentId, Feature};
 use crate::setup::check::{CheckFailure, Registration, RegistrationError};
 use crate::setup::record::{CheckResult, CheckStep, StepOutcome};
 
@@ -60,6 +61,83 @@ fn vibe_passes_from_its_settings_file_with_a_note_and_no_command_step() {
     assert!(
         fx.home.runner.calls().is_empty(),
         "no program is started by the check"
+    );
+}
+
+#[test]
+fn the_hook_sample_runs_when_the_read_hook_is_recorded() {
+    let with_hook = [Feature::Mcp, Feature::ReadHook];
+    let (fx, agent) = installed(&with_hook);
+    // The installed hook answers a redirect of the sample read.
+    let threshold = crate::config::DEFAULT_SHUNT_MIN_LINES;
+    let redirect = crate::hook::adapters::render(
+        crate::hook::adapters::Harness::Vibe,
+        &crate::hook::Decision::Redirect {
+            lines: u64::from(threshold),
+        },
+        &std::path::Path::new("/work").join("mmhmem-sample.txt"),
+        "unknown",
+        threshold,
+    );
+    fx.home
+        .runner
+        .on("mmhmem", &["hook", "vibe"], vec![Reply::ok(&redirect)]);
+    let report = fx.check(&agent, &want(AgentId::Vibe, &with_hook));
+    assert_eq!(report.result, CheckResult::Pass, "{}", report.line);
+    assert_eq!(outcome(&report, CheckStep::HookSample), StepOutcome::Pass);
+    let call = fx.home.runner.calls().pop().expect("the hook ran");
+    assert_eq!(call.program, fx.bin);
+    assert_eq!(call.args, ["hook", "vibe"]);
+    assert!(report.notes.contains(&format!("● Vibe — {NOTE}")));
+}
+
+#[test]
+fn without_a_worker_model_the_hook_sample_is_skipped_and_stays_inactive() {
+    let with_hook = [Feature::Mcp, Feature::ReadHook];
+    let (fx, agent) = installed(&with_hook);
+    let env = fx.home.env.with_worker_configured(false);
+    let selection = want(AgentId::Vibe, &with_hook);
+    let mut rec = fx
+        .record
+        .agents
+        .get(&AgentId::Vibe)
+        .cloned()
+        .unwrap_or_default();
+    for f in agent.features() {
+        rec.features.insert(*f, selection.wants(AgentId::Vibe, *f));
+    }
+    let report = agent.check(&env, &rec);
+    assert_eq!(report.result, CheckResult::Pass, "{}", report.line);
+    assert_eq!(
+        outcome(&report, CheckStep::HookSample),
+        StepOutcome::Skipped
+    );
+    let inactive = report
+        .notes
+        .iter()
+        .find(|n| n.contains("stays inactive"))
+        .expect("the inactive note");
+    assert!(inactive.starts_with("● Vibe — "), "{inactive}");
+}
+
+#[test]
+fn a_read_hook_that_was_left_out_is_named_instead_of_sampled() {
+    let (fx, agent) = installed(&[Feature::Mcp]);
+    let report = fx.check(
+        &agent,
+        &want(AgentId::Vibe, &[Feature::Mcp, Feature::ReadHook]),
+    );
+    assert_eq!(report.result, CheckResult::Pass, "{}", report.line);
+    assert_eq!(
+        outcome(&report, CheckStep::HookSample),
+        StepOutcome::Skipped
+    );
+    assert!(
+        report.notes.contains(
+            &"● Vibe — the read-routing hook was left out, so it was not checked".to_owned()
+        ),
+        "{:?}",
+        report.notes
     );
 }
 

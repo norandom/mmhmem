@@ -32,6 +32,23 @@ pub struct ElementEntry {
     pub args: Vec<String>,
 }
 
+/// mmhmem's read-routing hook element of a `[[hooks]]` array (the five
+/// keys it manages; vibe-read-hook Req 2.1): one `pre_tool` hook Vibe
+/// fails open on, so `strict` is never written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HookEntry {
+    /// The element's `name` key: `mmhmem-read-routing`.
+    pub name: String,
+    /// The `type` key: `pre_tool`.
+    pub hook_type: String,
+    /// The `match` key: the tool-name matcher.
+    pub matcher: String,
+    /// The `command` key: one shell line running `<binary> hook vibe`.
+    pub command: String,
+    /// The `timeout` key, in seconds.
+    pub timeout: f64,
+}
+
 /// The name key of an array element, as a string.
 fn name_of(t: &Table) -> Option<&str> {
     t.get("name").and_then(Item::as_str)
@@ -146,6 +163,26 @@ pub fn set_element(
     array: &[&str],
     entry: &ElementEntry,
 ) -> Result<String, TomlEditError> {
+    set_any(input, array, &entry.name, |t| set_values(t, entry))
+}
+
+/// Sets the managed keys of mmhmem's read-routing hook element, with
+/// the guarantees of [`set_element`] (vibe-read-hook Req 2.2).
+pub fn set_hook_element(
+    input: &str,
+    array: &[&str],
+    entry: &HookEntry,
+) -> Result<String, TomlEditError> {
+    set_any(input, array, &entry.name, |t| set_hook_values(t, entry))
+}
+
+/// The set flow [`set_element`] and [`set_hook_element`] share.
+fn set_any(
+    input: &str,
+    array: &[&str],
+    name: &str,
+    set: impl Fn(&mut Table),
+) -> Result<String, TomlEditError> {
     if array.is_empty() {
         return Err(TomlEditError::EmptyPath);
     }
@@ -154,7 +191,7 @@ pub fn set_element(
         return Err(TomlEditError::MixedLineEndings);
     }
     let lf = input.replace("\r\n", "\n");
-    let existing = find_indices(&lf, array, &entry.name)?;
+    let existing = find_indices(&lf, array, name)?;
     if existing.is_empty() {
         // An array that is not made of `[[…]]` blocks (an inline array, a
         // same-named table) cannot take one: adding a header beside it
@@ -164,7 +201,7 @@ pub fn set_element(
             None | Some(Item::None) | Some(Item::ArrayOfTables(_)) => {}
             Some(_) => return Err(TomlEditError::UnsupportedLayout),
         }
-        let after = append_element(&lf, array, entry)?;
+        let after = append_element(&lf, array, set)?;
         return checked(if crlf {
             after.replace('\n', "\r\n")
         } else {
@@ -172,8 +209,8 @@ pub fn set_element(
         });
     }
     let mut doc: DocumentMut = lf.parse().map_err(|_| TomlEditError::InvalidOutput)?;
-    let element = mmhmem_element_mut(&mut doc, array, &entry.name)?;
-    set_values(element, entry);
+    let element = mmhmem_element_mut(&mut doc, array, name)?;
+    set(element);
     let after = doc.to_string();
     checked(if crlf {
         after.replace('\n', "\r\n")
@@ -290,13 +327,35 @@ fn set_values(element: &mut Table, entry: &ElementEntry) {
     }
 }
 
+/// Sets the five managed keys of the hook `element`, each only when it
+/// is missing or different, keeping the decor of the old value. An
+/// integer a user hand-wrote for `timeout` becomes the float mmhmem
+/// writes, the one managed key whose value type Vibe's examples fix.
+fn set_hook_values(element: &mut Table, entry: &HookEntry) {
+    fn current<'t>(t: &'t Table, key: &str) -> Option<&'t Value> {
+        t.get(key).and_then(Item::as_value)
+    }
+    let mut string = |key: &str, want: &str| {
+        if current(element, key).and_then(Value::as_str) != Some(want) {
+            put(element, key, Value::from(want));
+        }
+    };
+    string("name", &entry.name);
+    string("type", &entry.hook_type);
+    string("match", &entry.matcher);
+    string("command", &entry.command);
+    if current(element, "timeout").and_then(Value::as_float) != Some(entry.timeout) {
+        put(element, "timeout", Value::from(entry.timeout));
+    }
+}
+
 /// Appends mmhmem's element to the document text: the `[[…]]` header
-/// after a blank line, then the managed keys through the same in-place
-/// setter, so the formatting of the values matches an update.
+/// after a blank line, then the element's keys through the same
+/// in-place setter, so the formatting of the values matches an update.
 fn append_element(
     input: &str,
     array: &[&str],
-    entry: &ElementEntry,
+    set: impl Fn(&mut Table),
 ) -> Result<String, TomlEditError> {
     let eol = eol_of(input);
     let mut out = input.to_owned();
@@ -326,9 +385,6 @@ fn append_element(
         .and_then(Item::as_array_of_tables_mut)
         .ok_or(TomlEditError::UnsupportedLayout)?;
     let index = created.len().checked_sub(1).expect("the header was added");
-    set_values(
-        created.get_mut(index).expect("the element was added"),
-        entry,
-    );
+    set(created.get_mut(index).expect("the element was added"));
     checked(doc.to_string())
 }

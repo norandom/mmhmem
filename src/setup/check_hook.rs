@@ -158,6 +158,11 @@ pub(super) fn sample_event(harness: HookHarness, dir: &Path, file: &Path, sessio
             "conversationId": session, "workspacePaths": [cwd],
             "toolCall": {"name": "read_file", "args": {"Path": path}}, "stepIdx": 1,
         }),
+        HookHarness::Vibe => json!({
+            "hook_event_name": "pre_tool", "session_id": session, "cwd": cwd,
+            "tool_name": "file_system.read_file", "tool_call_id": "mmhmem-check",
+            "tool_input": {"file_path": path},
+        }),
     };
     event.to_string()
 }
@@ -191,6 +196,9 @@ fn answer(harness: HookHarness, stdout: &str) -> Answer {
             }
         }
         (HookHarness::Opencode, Ok(value)) => decision_answer(&value, "pass"),
+        // Vibe's pass form is empty stdout (matched above); a JSON
+        // object is only its deny.
+        (HookHarness::Vibe, Ok(value)) => decision_answer(&value, ""),
     }
 }
 
@@ -215,11 +223,12 @@ mod tests {
     use crate::setup::record::Os;
 
     /// Each setup-side harness with the hook's own.
-    const HARNESSES: [(HookHarness, Harness); 4] = [
+    const HARNESSES: [(HookHarness, Harness); 5] = [
         (HookHarness::Claude, Harness::Claude),
         (HookHarness::Codex, Harness::Codex),
         (HookHarness::Opencode, Harness::OpenCode),
         (HookHarness::Antigravity, Harness::Antigravity),
+        (HookHarness::Vibe, Harness::Vibe),
     ];
 
     const T: u32 = crate::config::DEFAULT_SHUNT_MIN_LINES;
@@ -408,6 +417,26 @@ mod tests {
                 assert_eq!(result, could_not, "{stdout:?}, worker {worker}");
             }
             assert_eq!(run(Reply::exit(1, ask, "")), could_not, "worker {worker}");
+        }
+    }
+
+    #[test]
+    fn vibe_answers_classify_and_the_sample_judges_them() {
+        let deny = redirect(Harness::Vibe);
+        let classify = |stdout: &str| answer(HookHarness::Vibe, stdout);
+        assert_eq!(classify(&deny), Answer::Redirect);
+        assert_eq!(classify(""), Answer::Pass);
+        assert_eq!(classify(r#"{"decision":"deny"}"#), Answer::Other);
+        assert_eq!(classify(r#"{"decision":"allow"}"#), Answer::Other);
+        assert_eq!(classify("not json"), Answer::Other);
+        let let_through = StepResult::Fail(AgentFailure::HookLetReadThrough);
+        let wrong = StepResult::Fail(AgentFailure::HookWrongAnswer);
+        for worker in [true, false] {
+            let vibe = |reply| run_sample(HookHarness::Vibe, worker, reply);
+            assert_eq!(vibe(Reply::ok(&deny)).result, StepResult::Pass);
+            assert_eq!(vibe(Reply::ok("")).result, let_through);
+            assert_eq!(vibe(Reply::ok("{}")).result, wrong);
+            assert_eq!(vibe(Reply::exit(1, &deny, "")).result, wrong);
         }
     }
 

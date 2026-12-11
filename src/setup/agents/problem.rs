@@ -59,8 +59,9 @@ pub enum AgentProblem {
         /// The profile folders.
         profiles: Vec<PathBuf>,
     },
-    /// The binary path cannot be put into the Codex hook's shell command
-    /// safely (`record_shell.rs`); nothing is written for the agent.
+    /// The binary path cannot be put into a hook's shell command safely
+    /// (`record_shell.rs`); for Codex nothing is written for the agent,
+    /// for Vibe only the read hook is left out.
     UnsafeBinaryPath {
         /// The installed binary.
         binary: PathBuf,
@@ -135,7 +136,7 @@ impl fmt::Display for AgentProblem {
             ),
             Self::UnsafeBinaryPath { binary, reason } => write!(
                 f,
-                "the Codex hook cannot run mmhmem from {}: {reason}; \
+                "the read hook cannot run mmhmem from {}: {reason}; \
                  install mmhmem in a folder without such characters or turn the read hook off",
                 // Control characters are shown escaped (`\n`), not printed.
                 binary.display().to_string().escape_debug()

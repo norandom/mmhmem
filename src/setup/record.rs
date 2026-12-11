@@ -44,7 +44,7 @@ pub use drift::{
     normalize_text, observe, observe_in, path_entry_hash, recovery_scan,
 };
 pub use hook::{handler_view, own_handlers, same_handler};
-pub use shell::{UnquotablePath, codex_command};
+pub use shell::{UnquotablePath, codex_command, vibe_command};
 pub use store::{
     BACKUPS_DIR, LocationError, LocationInput, Os, RECORD_FILE, RecordError, RecordStore,
     UnreadableKind, parse_record,

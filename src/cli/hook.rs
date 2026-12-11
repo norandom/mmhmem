@@ -82,6 +82,7 @@ fn parse_harness(name: &str) -> Option<Harness> {
         "codex" => Some(Harness::Codex),
         "opencode" => Some(Harness::OpenCode),
         "antigravity" => Some(Harness::Antigravity),
+        "vibe" => Some(Harness::Vibe),
         _ => None,
     }
 }
@@ -358,6 +359,15 @@ mod tests {
             "security_critical"
         );
         assert_eq!(reason_name(PassReason::NoWorker), "no_worker");
+    }
+
+    #[test]
+    fn the_vibe_harness_argument_is_stable() {
+        // vibe-read-hook Req 1.5: `hook vibe`, and its `agent_harness`.
+        assert_eq!(parse_harness("vibe"), Some(Harness::Vibe));
+        assert_eq!(parse_harness("Vibe"), None);
+        assert_eq!(Harness::Vibe.name(), "vibe");
+        assert_eq!(Harness::Vibe.agent_harness(), "vibe");
     }
 
     #[test]

@@ -303,6 +303,8 @@ pub enum HookHarness {
     Opencode,
     /// `hook antigravity` (antigravity-native-setup).
     Antigravity,
+    /// `hook vibe` (vibe-read-hook).
+    Vibe,
 }
 
 impl HookHarness {
@@ -313,6 +315,7 @@ impl HookHarness {
             Self::Codex => "codex",
             Self::Opencode => "opencode",
             Self::Antigravity => "antigravity",
+            Self::Vibe => "vibe",
         }
     }
 }
@@ -336,6 +339,11 @@ pub enum ElementMatcher {
     /// `[[mcp_servers]]`): the element whose `name` key is the string
     /// `mmhmem`. mmhmem owns the element, never the array.
     MmhmemServer,
+    /// mmhmem's read-routing hook element inside a shared TOML array of
+    /// tables (Vibe's `[[hooks]]` in `hooks.toml`): the element whose
+    /// `name` key is the string `mmhmem-read-routing` (vibe-read-hook
+    /// Req 3.1). mmhmem owns the element, never the array.
+    MmhmemReadHook,
 }
 
 impl ElementMatcher {
@@ -345,6 +353,10 @@ impl ElementMatcher {
             Self::MmhmemHook(_) => !self.own_handlers(element).is_empty(),
             Self::MmhmemServer => {
                 element.get("name").and_then(serde_json::Value::as_str) == Some("mmhmem")
+            }
+            Self::MmhmemReadHook => {
+                element.get("name").and_then(serde_json::Value::as_str)
+                    == Some("mmhmem-read-routing")
             }
         }
     }

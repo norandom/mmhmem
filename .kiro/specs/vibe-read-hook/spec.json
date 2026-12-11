@@ -1,0 +1,23 @@
+{
+  "feature_name": "vibe-read-hook",
+  "created_at": "2026-12-11T18:50:00+01:00",
+  "updated_at": "2026-12-11T18:50:00+01:00",
+  "language": "en",
+  "phase": "implemented",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": false
+    },
+    "design": {
+      "generated": true,
+      "approved": false
+    },
+    "tasks": {
+      "generated": true,
+      "approved": false
+    }
+  },
+  "ready_for_implementation": true,
+  "notes": "Adds the two features vibe-native-setup left out because they were not asked for (its design.md 'Out of scope'): the read-routing hook for Vibe (a pre_tool hook in ~/.vibe/hooks.toml, plus the mmhmem hook program's Vibe adapter and the check's hook sample) and the unified-memory skill in ~/.vibe/skills/. Requested on 2026-12-11 with 'can you add that?' after the requester reported the Vibe CLI ignores the mmhmem routing instructions for full file reads; the scope was confirmed as hook plus skill, and the run was fast-tracked in one run as for vibe-native-setup and zcode-native-setup: research, requirements, design, tasks and the implementation were produced together, without a pause between phases, and the three approvals stay the owner's to give. The Vibe facts come from Vibe 3.2.3's own skill text on this machine (the vibe and vibe-cli skills the installed package ships), read as text; see research.md."
+}

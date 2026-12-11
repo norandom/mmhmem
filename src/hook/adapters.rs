@@ -22,6 +22,7 @@ pub enum Harness {
     Codex,
     OpenCode,
     Antigravity,
+    Vibe,
 }
 
 impl Harness {
@@ -32,6 +33,7 @@ impl Harness {
             Harness::Codex => "codex",
             Harness::OpenCode => "opencode",
             Harness::Antigravity => "antigravity",
+            Harness::Vibe => "vibe",
         }
     }
 
@@ -44,6 +46,7 @@ impl Harness {
             Harness::Codex => "codex",
             Harness::OpenCode => "opencode",
             Harness::Antigravity => "antigravity",
+            Harness::Vibe => "vibe",
         }
     }
 }
@@ -69,6 +72,7 @@ pub fn parse(harness: Harness, input: &[u8]) -> ParsedCall {
         Harness::Codex => super::codex::parse(input),
         Harness::OpenCode => super::opencode::parse(input),
         Harness::Antigravity => super::antigravity::parse(input),
+        Harness::Vibe => super::vibe::parse(input),
     }
 }
 
@@ -87,6 +91,7 @@ pub fn render(
         Harness::Codex => super::codex::render(decision, path, project, threshold),
         Harness::OpenCode => super::opencode::render(decision, path, project, threshold),
         Harness::Antigravity => super::antigravity::render(decision, path, project, threshold),
+        Harness::Vibe => super::vibe::render(decision, path, project, threshold),
     }
 }
 
@@ -97,7 +102,7 @@ pub fn render(
 pub fn fail_open_output(harness: Harness) -> &'static str {
     match harness {
         Harness::Antigravity => super::antigravity::PASS_OUTPUT,
-        Harness::Claude | Harness::Codex | Harness::OpenCode => "",
+        Harness::Claude | Harness::Codex | Harness::OpenCode | Harness::Vibe => "",
     }
 }
 

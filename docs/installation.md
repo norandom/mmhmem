@@ -99,18 +99,19 @@ about it.
   server in ZCode's settings first, then run setup again.
 - **Vibe**: start a new session. Setup configures Vibe itself: mmhmem's
   server entry in `~/.vibe/config.toml` (its `[[mcp_servers]]` element
-  named `mmhmem`) and its instructions in `~/.vibe/AGENTS.md`, the files
-  both Vibe apps — the CLI and Vibe Desktop — read. Vibe offers only
-  these two; the instructions are on by default because Vibe has no mmhmem
-  read-routing hook yet.
+  named `mmhmem`), its instructions in `~/.vibe/AGENTS.md`, the
+  read-routing hook in `~/.vibe/hooks.toml` and the memory guide in
+  `~/.vibe/skills/unified-memory/`, the files both Vibe apps — the CLI
+  and Vibe Desktop — read. All four features are on by default; hooks
+  bind when a session starts.
 
 ## Read-routing hook
 
 The read-routing hook sends reads of 150 lines or more (whole files, or line
 ranges that large; `SHUNT_MIN_LINES`) to `smart_read`, so the agent gets a
 cached summary instead of the full file. Smaller ranges pass. It is on by
-default for Claude Code, Codex, OpenCode and Antigravity; ZCode and Vibe
-have no hook and get the agent instructions instead. Untick it on the
+default for Claude Code, Codex, OpenCode, Antigravity and Vibe; ZCode has
+no hook and gets the agent instructions instead. Untick it on the
 features screen if you do not want it.
 
 It needs a worker model to make summaries. Without one it stays inactive and

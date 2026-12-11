@@ -1,6 +1,7 @@
-//! The two entries setup plans for Vibe, and their removal
-//! (vibe-native-setup, design.md "Plan for Vibe"; Requirements 1, 2, 5
-//! and 6). Whole-file bytes, chained per file, as for every agent.
+//! The four entries setup plans for Vibe, and their removal
+//! (vibe-native-setup, design.md "Plan for Vibe"; vibe-read-hook for
+//! the read hook and the skill; Requirements 1, 2, 4, 5 and 6).
+//! Whole-file bytes, chained per file, as for every agent.
 //!
 //! One [`Planner`] holds the agent's record and the [`FileChain`], with
 //! the same rules as ZCode's: [`Planner::put`] adds the change for a
@@ -11,7 +12,7 @@
 use std::io;
 use std::path::Path;
 
-use super::{ARRAY, ID, NAME, SCOPE, Vibe, instructions_target, mcp_target};
+use super::{ARRAY, ID, NAME, SCOPE, Vibe, hook, instructions_target, mcp_target};
 use crate::setup::agents::{AgentProblem, AgentRecord, Env, FileChain, section_left};
 use crate::setup::assets;
 use crate::setup::edit::markdown::{self, routing};
@@ -65,6 +66,32 @@ impl Vibe {
         })
     }
 
+    /// mmhmem's read-routing hook element in [`Vibe::hooks_file`]
+    /// (vibe-read-hook Requirement 2.1); the problem when its command
+    /// cannot be written (Requirement 2.4) comes from
+    /// [`Vibe::hook_entry`], before anything is read.
+    pub(super) fn hook_change(
+        &self,
+        chain: &mut FileChain,
+        env: &Env,
+    ) -> Result<Draft, AgentProblem> {
+        let entry = self.hook_entry(env)?;
+        let file = Vibe::hooks_file(env);
+        let before = chain.bytes(&file)?;
+        let text = text_of(&before, &file)?;
+        let bad = toml_problem(&file);
+        let parents =
+            etoml::element::missing_parents(&text, &hook::ARRAY, hook::HOOK_NAME).map_err(&bad)?;
+        let after = etoml::element::set_hook_element(&text, &hook::ARRAY, &entry).map_err(&bad)?;
+        Ok(Draft {
+            target: hook::hook_target(&file),
+            before,
+            after: after.into_bytes(),
+            missing_parents: Some(u32::try_from(parents).unwrap_or(u32::MAX)),
+            what: What::ReadHook,
+        })
+    }
+
     /// The `routing` section in [`Vibe::instructions_file`]; an ambiguous
     /// section is a problem that names the file (Requirement 2.5).
     pub(super) fn instructions_change(
@@ -85,6 +112,22 @@ impl Vibe {
             what: What::Instructions,
         })
     }
+}
+
+/// The skill file [`Vibe::skill_file`]: the embedded `unified-memory`
+/// guide verbatim, an owned whole file as for the other agents
+/// (vibe-read-hook Requirement 4.1). The folder is created on write
+/// and left behind on removal, matching Claude Code's skill entry.
+pub(super) fn skill_change(chain: &mut FileChain, env: &Env) -> Result<Draft, AgentProblem> {
+    let file = Vibe::skill_file(env);
+    let before = chain.bytes(&file)?;
+    Ok(Draft {
+        target: Target::File { file: file.clone() },
+        before,
+        after: assets::UNIFIED_MEMORY_SKILL.bytes().to_vec(),
+        missing_parents: None,
+        what: What::Guide,
+    })
 }
 
 /// The file's text as the next change sees it: empty when it is missing.
@@ -176,11 +219,11 @@ impl<'a> Planner<'a> {
         });
     }
 
-    /// Takes one recorded entry out, never anything else. The server
-    /// element goes whole, the way `vibe mcp remove` takes it: Vibe
-    /// refuses its whole settings file while any one element is invalid,
-    /// so a shell of the element without its `transport` and `command`
-    /// would break Vibe's startup (Requirement 5.3).
+    /// Takes one recorded entry out, never anything else. Each element
+    /// goes whole, the way `vibe mcp remove` takes a server: Vibe
+    /// refuses its whole settings file while any one element is
+    /// invalid, and skips a hook element with a missing field
+    /// (Requirement 5.3); an owned file (the skill) is deleted.
     pub(super) fn remove(&mut self, entry: &ManagedEntry) -> Result<(), AgentProblem> {
         let Some(file) = target_file(&entry.target) else {
             return Ok(());
@@ -190,11 +233,19 @@ impl<'a> Planner<'a> {
         };
         let text = std::str::from_utf8(&before).map_err(|_| bad_text(file))?;
         let after = match &entry.target {
-            Target::TomlArrayElement { key, .. } => Some(
-                etoml::element::remove_element(text, &segments(key), NAME)
-                    .map_err(&toml_problem(file))?
-                    .into_bytes(),
-            ),
+            Target::TomlArrayElement { key, .. } => {
+                let name = if key.iter().any(|k| k.as_str() == "hooks") {
+                    hook::HOOK_NAME
+                } else {
+                    NAME
+                };
+                Some(
+                    etoml::element::remove_element(text, &segments(key), name)
+                        .map_err(&toml_problem(file))?
+                        .into_bytes(),
+                )
+            }
+            Target::File { .. } => None,
             Target::MarkdownSection { .. } => section_left(
                 markdown::remove_section(text, &routing()).map_err(AgentProblem::markdown(file))?,
                 entry,
