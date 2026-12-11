@@ -841,6 +841,8 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
                 $command=$call+$text+' hook vibe'
                 $shapes+="command = `"$($command.Replace('\','\\'))`""
                 if ($command -notmatch "'") {$shapes+="command = '$command'"}
+                # toml_edit uses a multiline literal for a quoted Windows path.
+                if ($command -notmatch "'''") {$shapes+="command = '''$command'''"}
             }
         }
         if (-not (@($shapes | Where-Object {$_ -ceq $commandLine}).Count)) {

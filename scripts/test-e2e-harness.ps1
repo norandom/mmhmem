@@ -475,6 +475,10 @@ try {
     Write-Utf8 $vbNotes $vbNotesWithSection
     & $writeVibeHooks ''
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 0 'a complete Vibe install passes'
+    $basicCommand="command = `"'$vbEscapedProgram' hook vibe`""
+    $literalCommand="command = ''''$vbProgram' hook vibe'''"
+    Write-Utf8 $vbHooks ([IO.File]::ReadAllText($vbHooks).Replace($basicCommand,$literalCommand))
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 0 'a triple-quoted literal hook command passes'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'registration' 'fail') $vbProgram $vbOutput) 1 'a failed check step fails' 'registration'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'config_load' 'fail') $vbProgram $vbOutput) 1 "Vibe's servers switched off fails the check" 'config_load'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() 'agent_command' 'pass') $vbProgram $vbOutput) 1 'agent_command must stay skipped (Vibe has no command)' 'agent_command'
