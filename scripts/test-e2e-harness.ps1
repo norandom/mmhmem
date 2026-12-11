@@ -466,6 +466,10 @@ try {
     # A string command would be split like a shell line; only the list form.
     Write-Utf8 $vbConfig "[[mcp_servers]]`nname = `"mmhmem`"`ntransport = `"stdio`"`ncommand = `"$vbProgram`"`nargs = [`"stdio`"]`n"
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a string command fails' "command"
+    # A Windows program path carries backslashes, so toml_edit writes the
+    # command as a literal string; both quote styles load in Vibe.
+    Write-Utf8 $vbConfig "[[mcp_servers]]`nname = `"mmhmem`"`ntransport = `"stdio`"`ncommand = ['$vbProgram']`nargs = [`"stdio`"]`n"
+    Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 0 'a literal-string command passes'
     & $writeVibeConfig 'prompt = "the user added this"'
     Assert-Failures (Get-VibeFailures $vbHome (& $vbRecord @() '' '') $vbProgram $vbOutput) 1 'a key outside the four managed ones fails' 'expected only name, transport, command, args'
     & $writeVibeConfig ''

@@ -103,10 +103,10 @@ inside the limit thanks to the sha2 dev-profile fix of the zcode spec.
 - `cargo build --release --locked` (the CI release gate): not run; the
   debug suite above compiles the same code.
 
-## The first CI run (v1.3.0)
+## The first CI runs (v1.3.0)
 
-The first run of the pushed feature caught two things the local gates
-could not, both fixed the same day:
+The first runs of the pushed feature caught three things the local
+gates could not, all fixed the same day:
 
 - The harness logic test failed on both PowerShell flavors:
   `Get-VibeFailures` collected the `[[mcp_servers]]` element groups with
@@ -120,3 +120,10 @@ could not, both fixed the same day:
   escapes them; on Linux the two tests are unchanged. No production
   code was wrong: the element editor writes through `toml_edit`, whose
   escaping the install-based tests already prove on Windows.
+- The real installer phase then passed — Vibe connected, 10 tools —
+  but its assertions compared exact rendered lines, and `toml_edit`
+  writes a backslash-carrying Windows path as a TOML literal string
+  (`'...'`), not the basic string the harness hardcoded. The written
+  settings file loads in Vibe either way; the harness now takes either
+  quote style, with an offline case seeding a literal-string command
+  so the shape is checked on every platform.

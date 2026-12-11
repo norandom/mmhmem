@@ -751,15 +751,27 @@ function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Out
         if ($keys -cne 'args command name transport') {
             $failures.Add("mmhmem's element has '$keys', expected only name, transport, command, args")
         }
+        # The values the element must hold: transport as a plain string,
+        # command and args as one-item lists. Either quote style toml_edit
+        # writes passes — a basic string ("value"), or a literal string
+        # ('value') when the value carries backslashes, as a Windows
+        # program path does, so it needs no escaping. Both load in Vibe;
+        # only the value is exact.
         $wanted=@{
-            'transport'='transport = "stdio"'
-            'command'="command = [`"$Program`"]"
-            'args'='args = ["stdio"]'
+            'transport'='stdio'
+            'command'=$Program
+            'args'='stdio'
         }
         foreach ($key in @($wanted.Keys)) {
             $line=@($element | Where-Object {$_ -cmatch "^$key\s*="}) | Select-Object -First 1
-            if ("$line" -cne $wanted[$key]) {
-                $failures.Add("mmhmem's element has '$line' for $key, expected '$($wanted[$key])'")
+            $value=$wanted[$key]
+            $shapes=if (@('command','args') -ccontains $key) {
+                @("$key = [`"$value`"]", "$key = ['$value']")
+            } else {
+                @("$key = `"$value`"", "$key = '$value'")
+            }
+            if (-not (@($shapes | Where-Object {$_ -ceq "$line"}).Count)) {
+                $failures.Add("mmhmem's element has '$line' for $key, expected '$($shapes[0])' or its literal-string form")
             }
         }
     }
