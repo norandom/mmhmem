@@ -3,7 +3,7 @@
 //!
 //! [`Env`] is everything an agent module may look at outside its own files:
 //! the folders ([`ScanEnv`]: home, OS, `PATH`, `APPDATA`, `LOCALAPPDATA`,
-//! `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`) and a
+//! `XDG_CONFIG_HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `VIBE_HOME`) and a
 //! [`CommandRunner`] for the agents' own CLIs. Tests build it over a
 //! temporary home with a replaying runner; only the real `mmhmem setup` calls
 //! [`Env::from_process`].
@@ -397,6 +397,12 @@ impl Env {
     /// `CODEX_HOME`, or `~/.codex`.
     pub fn codex_home(&self) -> PathBuf {
         self.dirs.codex_home()
+    }
+
+    /// `VIBE_HOME`, or `~/.vibe`: the home of both Vibe apps (the Vibe
+    /// CLI and Vibe Desktop share it).
+    pub fn vibe_home(&self) -> PathBuf {
+        self.dirs.vibe_home()
     }
 
     /// Finds `name` in [`Env::path_dirs`] only (never the process `PATH`),

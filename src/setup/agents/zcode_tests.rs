@@ -161,7 +161,12 @@ fn zcodes_defaults_are_memory_and_instructions_and_the_others_keep_theirs() {
         registry.get(AgentId::Zcode).unwrap().default_features(),
         vec![Feature::Mcp, Feature::Instructions]
     );
-    for agent in registry.agents().filter(|a| a.id() != AgentId::Zcode) {
+    // ZCode and Vibe say their own defaults; every other tool keeps the
+    // menu's rule (memory, plus the read hook where there is one).
+    for agent in registry
+        .agents()
+        .filter(|a| !matches!(a.id(), AgentId::Zcode | AgentId::Vibe))
+    {
         let mut expected = vec![Feature::Mcp];
         if agent.features().contains(&Feature::ReadHook) {
             expected.push(Feature::ReadHook);

@@ -64,6 +64,8 @@ pub struct ScanEnv {
     pub claude_config_dir: Option<PathBuf>,
     /// `CODEX_HOME`: Codex's config folder.
     pub codex_home: Option<PathBuf>,
+    /// `VIBE_HOME`: Vibe's home folder.
+    pub vibe_home: Option<PathBuf>,
     /// The folders on the user's `PATH` (`None`: not inspected).
     pub user_path: Option<Vec<PathBuf>>,
 }
@@ -79,6 +81,7 @@ impl ScanEnv {
             xdg_config_home: None,
             claude_config_dir: None,
             codex_home: None,
+            vibe_home: None,
             user_path: None,
         }
     }
@@ -100,6 +103,7 @@ impl ScanEnv {
             xdg_config_home: var("XDG_CONFIG_HOME"),
             claude_config_dir: var("CLAUDE_CONFIG_DIR"),
             codex_home: var("CODEX_HOME"),
+            vibe_home: var("VIBE_HOME"),
             user_path: std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()),
         })
     }
@@ -123,6 +127,13 @@ impl ScanEnv {
         self.codex_home
             .clone()
             .unwrap_or_else(|| self.home.join(".codex"))
+    }
+
+    /// `VIBE_HOME`, or `~/.vibe` (the home of both Vibe apps).
+    pub fn vibe_home(&self) -> PathBuf {
+        self.vibe_home
+            .clone()
+            .unwrap_or_else(|| self.home.join(".vibe"))
     }
 }
 

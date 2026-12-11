@@ -357,7 +357,7 @@ fn zcode_guidance_says_setup_configures_it_and_only_a_new_session_is_left() {
         .into_iter()
         .find(|i| i.starts_with("After applying,"))
         .expect("the guide has the checks paragraph");
-    assert!(checks.contains("ZCode has no command"), "{checks}");
+    assert!(checks.contains("ZCode and Vibe have no"), "{checks}");
     let example = "deploy/examples/zcode-config.json";
     let manual = items(&read("docs/installation.md"))
         .into_iter()
@@ -382,6 +382,69 @@ fn zcode_step(doc: &str) -> String {
         .into_iter()
         .find(|i| i.starts_with("- **ZCode**:"))
         .unwrap_or_else(|| panic!("{doc} has no ZCode next step"))
+}
+
+/// The "Next steps" item for Vibe in `doc`.
+fn vibe_step(doc: &str) -> String {
+    items(&read(doc))
+        .into_iter()
+        .find(|i| i.starts_with("- **Vibe**:"))
+        .unwrap_or_else(|| panic!("{doc} has no Vibe next step"))
+}
+
+/// vibe-native-setup task 5 (Requirements 1.1, 2.1, 4.3, 6.1, 6.2 and 6.4):
+/// the README and the installation guide say that setup configures Vibe
+/// itself (its server element in `~/.vibe/config.toml` and its
+/// instructions in `~/.vibe/AGENTS.md`), that both Vibe apps read the
+/// files, and that only a new session is left. The guide also says Vibe
+/// is checked without a command of its own. The manual example is valid
+/// TOML with the element keys Vibe needs: a list `command`, which Vibe
+/// starts verbatim, and the stdio transport.
+#[test]
+fn vibe_guidance_says_setup_configures_it_and_only_a_new_session_is_left() {
+    for doc in ["README.md", "docs/installation.md"] {
+        let step = vibe_step(doc);
+        assert!(
+            step.starts_with("- **Vibe**: start a new session."),
+            "{doc}: {step}"
+        );
+        for file in ["~/.vibe/config.toml", "~/.vibe/AGENTS.md"] {
+            assert!(
+                step.contains(file),
+                "{doc}: the Vibe step names {file}: {step}"
+            );
+        }
+        assert!(
+            step.contains("CLI and Vibe Desktop"),
+            "{doc}: both apps read the same files: {step}"
+        );
+    }
+    // Only the guide has room for the rule.
+    let checks = items(&read("docs/installation.md"))
+        .into_iter()
+        .find(|i| i.starts_with("After applying,"))
+        .expect("the guide has the checks paragraph");
+    assert!(checks.contains("Vibe have no"), "{checks}");
+    let example = "deploy/examples/vibe-config.toml";
+    let manual = items(&read("docs/installation.md"))
+        .into_iter()
+        .find(|i| i.contains(example.trim_start_matches("deploy/examples/")))
+        .expect("the installation guide points at the Vibe example");
+    assert!(manual.contains("~/.vibe/config.toml"), "{manual}");
+    let servers = mmhmem::setup::edit::toml::element::get_element_json(
+        &read(example),
+        &["mcp_servers"],
+        "mmhmem",
+    )
+    .expect("valid TOML")
+    .expect("the mmhmem element");
+    assert_eq!(
+        servers["transport"],
+        serde_json::json!("stdio"),
+        "{example}"
+    );
+    assert_eq!(servers["args"], serde_json::json!(["stdio"]), "{example}");
+    assert!(servers["command"].is_array(), "{example}");
 }
 
 /// shunt-cache-efficiency task 4 (Req 4.1, 4.2), restored 2026-11-10: the

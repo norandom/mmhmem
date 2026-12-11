@@ -41,6 +41,7 @@ mod env;
 mod hook_entry;
 pub mod opencode;
 mod problem;
+pub mod vibe;
 pub mod zcode;
 
 pub use crate::setup::adopt::ScanEnv;
@@ -67,13 +68,14 @@ mod registry_tests;
 mod tests;
 
 /// Every agent in the order the menu and the results list them.
-pub const DISPLAY_ORDER: [AgentId; 6] = [
+pub const DISPLAY_ORDER: [AgentId; 7] = [
     AgentId::ClaudeCode,
     AgentId::ClaudeDesktop,
     AgentId::Codex,
     AgentId::OpenCode,
     AgentId::Antigravity,
     AgentId::Zcode,
+    AgentId::Vibe,
 ];
 
 impl AgentId {
@@ -87,6 +89,7 @@ impl AgentId {
             Self::OpenCode => "opencode",
             Self::Antigravity => "antigravity",
             Self::Zcode => "zcode",
+            Self::Vibe => "vibe",
         }
     }
 
@@ -115,6 +118,7 @@ impl AgentId {
     pub fn new_since(self) -> Option<ReleaseTag> {
         match self {
             Self::Zcode => ReleaseTag::try_from("v1.2.2".to_owned()).ok(),
+            Self::Vibe => ReleaseTag::try_from("v1.3.0".to_owned()).ok(),
             _ => None,
         }
     }
@@ -375,6 +379,7 @@ impl Registry {
                 Box::new(opencode::OpenCode::new(binary)),
                 Box::new(antigravity::Antigravity::new(binary)),
                 Box::new(zcode::Zcode::new(binary)),
+                Box::new(vibe::Vibe::new(binary)),
             ],
         }
     }

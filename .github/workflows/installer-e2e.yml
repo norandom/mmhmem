@@ -547,6 +547,15 @@ jobs:
         run: ./scripts/e2e-run.ps1 -Phase zcode
       - name: ZCode install - the other tools passed, unrelated seeded files byte-identical
         run: ./scripts/e2e-run.ps1 -Phase assert-installed -Run zcode
+      # vibe-native-setup (Requirements 1.1, 2.1, 4.1, 4.3): Vibe is found
+      # by its logs folder. There is no fake vibe: detection may only ask
+      # for `--version` (scripts/e2e-scenarios.ps1, Invoke-VibePhase).
+      - name: Fresh home for Vibe
+        run: ./scripts/e2e-run.ps1 -Phase seed
+      - name: Vibe - server element and instructions written, recorded and checked (no Vibe command, only its settings file)
+        run: ./scripts/e2e-run.ps1 -Phase vibe
+      - name: Vibe install - the other tools passed, unrelated seeded files byte-identical
+        run: ./scripts/e2e-run.ps1 -Phase assert-installed -Run vibe
       # Diagnostics only: what the real `claude mcp get/list` answer for a
       # throwaway mmhmem entry in a separate isolated home (no installer runs;
       # env values are masked). Evidence for research.md §8, never a pass.

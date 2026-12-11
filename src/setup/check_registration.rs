@@ -168,6 +168,39 @@ impl Registration {
         Ok(Self::build(program, args, env, optional_cwd(&entry)?))
     }
 
+    /// mmhmem's element of the `[[mcp_servers]]` array of Vibe's
+    /// `~/.vibe/config.toml` (vibe-native-setup): `transport` (required,
+    /// `stdio`; anything else is remote, and Vibe cannot load an element
+    /// without one), `command` as a string or a list (the program first,
+    /// the rest prepended to `args`; Vibe splits a string command like a
+    /// shell line — mmhmem writes a list), optional `args`, `env`, `cwd`
+    /// and `disabled`.
+    pub fn from_vibe_toml(bytes: &[u8], name: &str) -> Result<Self, RegistrationError> {
+        let text = std::str::from_utf8(bytes).map_err(|_| RegistrationError::Unreadable)?;
+        let entry = tedit::element::get_element_json(text, &["mcp_servers"], name)
+            .map_err(|_| RegistrationError::Unreadable)?
+            .ok_or(RegistrationError::Missing)?;
+        let entry = as_object(entry)?;
+        match entry.get("transport") {
+            Some(Value::String(kind)) if kind == "stdio" => {}
+            None | Some(Value::Null) => return Err(RegistrationError::BadField("transport")),
+            Some(_) => return Err(RegistrationError::NotLocal),
+        }
+        check_disabled(&entry)?;
+        let mut command = match entry.get("command") {
+            None | Some(Value::Null) => return Err(RegistrationError::NoCommand),
+            Some(Value::String(s)) => vec![s.clone()],
+            Some(value) => strings(value, "command")?,
+        };
+        if command.first().is_none_or(String::is_empty) {
+            return Err(RegistrationError::NoCommand);
+        }
+        let program = command.remove(0);
+        command.extend(optional_strings(&entry, "args")?);
+        let env = optional_map(&entry, "env")?;
+        Ok(Self::build(program, command, env, optional_cwd(&entry)?))
+    }
+
     fn build(
         program: String,
         args: Vec<String>,
@@ -203,6 +236,16 @@ fn check_enabled(entry: &Map<String, Value>) -> Result<(), RegistrationError> {
         None | Some(Value::Bool(true)) => Ok(()),
         Some(Value::Bool(false)) => Err(RegistrationError::Disabled),
         Some(_) => Err(RegistrationError::BadField("enabled")),
+    }
+}
+
+/// Vibe's per-server switch: `disabled = true` hides every tool of the
+/// server (`_MCPBase.disabled`; research.md §3).
+fn check_disabled(entry: &Map<String, Value>) -> Result<(), RegistrationError> {
+    match entry.get("disabled") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => Ok(()),
+        Some(Value::Bool(true)) => Err(RegistrationError::Disabled),
+        Some(_) => Err(RegistrationError::BadField("disabled")),
     }
 }
 

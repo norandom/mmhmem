@@ -332,17 +332,29 @@ pub enum ElementMatcher {
     /// string `[& ]<binary path, bare or quoted> hook <harness>` (Codex
     /// shell form).
     MmhmemHook(HookHarness),
+    /// mmhmem's server element inside a shared TOML array of tables (Vibe's
+    /// `[[mcp_servers]]`): the element whose `name` key is the string
+    /// `mmhmem`. mmhmem owns the element, never the array.
+    MmhmemServer,
 }
 
 impl ElementMatcher {
-    /// Whether the group `element` holds at least one of mmhmem's handlers.
+    /// Whether `element` is mmhmem's under this rule.
     pub fn matches(self, element: &serde_json::Value) -> bool {
-        !self.own_handlers(element).is_empty()
+        match self {
+            Self::MmhmemHook(_) => !self.own_handlers(element).is_empty(),
+            Self::MmhmemServer => {
+                element.get("name").and_then(serde_json::Value::as_str) == Some("mmhmem")
+            }
+        }
     }
 
     /// The indices of mmhmem's handlers in the `hooks` array of `element`.
+    /// Only a hook matcher has handlers.
     pub fn own_handlers(self, element: &serde_json::Value) -> Vec<usize> {
-        let Self::MmhmemHook(harness) = self;
+        let Self::MmhmemHook(harness) = self else {
+            return Vec::new();
+        };
         let hooks = element.get("hooks").and_then(serde_json::Value::as_array);
         hooks.map_or_else(Vec::new, |hooks| {
             (0..hooks.len())

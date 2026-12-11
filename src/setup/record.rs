@@ -120,6 +120,9 @@ pub enum AgentId {
     Antigravity,
     /// ZCode (the Z.ai coding agent; zcode-native-setup).
     Zcode,
+    /// Mistral Vibe: the Vibe CLI and Vibe Desktop, which share one home
+    /// (vibe-native-setup).
+    Vibe,
 }
 
 /// A feature the user can switch on per agent.
@@ -232,6 +235,20 @@ pub enum Target {
         pointer: Vec<KeySegment>,
         /// How mmhmem's element is recognised.
         matcher: ElementMatcher,
+    },
+    /// mmhmem's element of a shared TOML array of tables (its
+    /// `[[mcp_servers]]` entry in Vibe's `config.toml`), found by
+    /// `matcher`.
+    TomlArrayElement {
+        /// Absolute path.
+        file: PathBuf,
+        /// Keys from the root to the array, e.g. `["mcp_servers"]`.
+        key: Vec<KeySegment>,
+        /// How mmhmem's element is recognised.
+        matcher: ElementMatcher,
+        /// As for [`Target::JsonEntry`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        managed_keys: Option<Vec<KeySegment>>,
     },
     /// A delimited section in a shared Markdown file.
     MarkdownSection {

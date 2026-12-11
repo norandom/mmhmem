@@ -222,3 +222,45 @@ fn array_element_after_hash_comes_from_planned_bytes() {
         "{text}"
     );
 }
+
+#[test]
+fn toml_element_user_key_inside_entry_is_unchanged_and_managed_key_is_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.toml");
+    let config = "[[mcp_servers]]\nname = \"mmhmem\"\ntransport = \"stdio\"\ncommand = [\"mmhmem\"]\nargs = [\"stdio\"]\n";
+    std::fs::write(&file, config).unwrap();
+    let target = Target::TomlArrayElement {
+        file: file.to_path_buf(),
+        key: key_path(&["mcp_servers"]).unwrap(),
+        matcher: ElementMatcher::MmhmemServer,
+        managed_keys: Some(key_path(&["name", "transport", "command", "args"]).unwrap()),
+    };
+    let text = serde_json::to_string(&target).unwrap();
+    assert!(text.contains("\"kind\":\"toml_array_element\""), "{text}");
+    assert!(text.contains("\"matcher\":\"mmhmem_server\""), "{text}");
+    let record = record_for(Scope::Agent(AgentId::Vibe), &target);
+    // A key the user adds inside mmhmem's element is not drift, and the
+    // element hashes cut to the managed keys (vibe Req 5.6).
+    let user = config.replace(
+        "args = [\"stdio\"]",
+        "args = [\"stdio\"]\nprompt = \"the user's own hint\"",
+    );
+    std::fs::write(&file, user).unwrap();
+    assert_eq!(only_drift(&record), Drift::Unchanged);
+    std::fs::write(
+        &file,
+        config.replace("command = [\"mmhmem\"]", "command = [\"/moved/mmhmem\"]"),
+    )
+    .unwrap();
+    assert!(matches!(only_drift(&record), Drift::Changed { .. }));
+    // Without the element there is nothing of mmhmem's left.
+    std::fs::write(&file, "[[mcp_servers]]\nname = \"other\"\n").unwrap();
+    assert!(matches!(only_drift(&record), Drift::Missing));
+    // A duplicate element never matches the recorded hash.
+    let duplicate = format!("{config}{config}");
+    std::fs::write(&file, duplicate).unwrap();
+    assert!(
+        matches!(only_drift(&record), Drift::Changed { .. }),
+        "duplicates are a change, not unchanged"
+    );
+}

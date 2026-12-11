@@ -85,7 +85,7 @@ fn load(target: &Target, file: &Path) -> Loaded {
     };
     let text_format = match target {
         Target::JsonEntry { .. } | Target::JsonArrayElement { .. } => Some(Format::Json),
-        Target::TomlTable { .. } => Some(Format::Toml),
+        Target::TomlTable { .. } | Target::TomlArrayElement { .. } => Some(Format::Toml),
         _ => None,
     };
     let Some(format) = text_format else {

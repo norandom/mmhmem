@@ -21,6 +21,11 @@
 //!   the user's handlers in the same group are left out), in canonical
 //!   JSON. No match is `Missing`; more than one hashes all of them, which no
 //!   recorded hash matches.
+//! - `toml_array_element`: the array element its `ElementMatcher`
+//!   accepts (Vibe's `mmhmem` server), as JSON via
+//!   `edit::toml::element::elements_json`, cut to its `managed_keys` as for a
+//!   `json_entry`. No match is `Missing`; more than one hashes all of
+//!   them, which no recorded hash matches.
 //! - `markdown_section`: the bytes from the start-marker line through the
 //!   end-marker line, CRLF turned into LF.
 //! - `file`: the file bytes, with CRLF turned into LF when the file is UTF-8
@@ -221,6 +226,14 @@ pub fn observe_in(target: &Target, bytes: &[u8]) -> Observation {
         Target::JsonArrayElement {
             pointer, matcher, ..
         } => with_text(bytes, |t| observe_element(t, pointer, *matcher)),
+        Target::TomlArrayElement {
+            key,
+            matcher,
+            managed_keys,
+            ..
+        } => with_text(bytes, |t| {
+            observe_toml_element(t, key, *matcher, managed_keys.as_deref())
+        }),
         Target::MarkdownSection { section, .. } => {
             with_text(bytes, |t| observe_section(t, section))
         }
@@ -236,6 +249,7 @@ pub fn observe(target: &Target, probe: &Probe<'_>) -> Observation {
         | Target::JsonEntry { file, .. }
         | Target::TomlTable { file, .. }
         | Target::JsonArrayElement { file, .. }
+        | Target::TomlArrayElement { file, .. }
         | Target::MarkdownSection { file, .. } => file,
     };
     match std::fs::read(file) {
@@ -298,6 +312,34 @@ fn observe_element(text: &str, pointer: &[KeySegment], matcher: ElementMatcher) 
         // Duplicates (hand edits, old installs) never match a recorded hash,
         // so drift shows them as changed; an install collapses them to one.
         several => hash_value(&serde_json::json!({ "duplicates": several })),
+    }
+}
+
+/// mmhmem's element of a shared TOML array (Vibe's `mmhmem` server),
+/// cut to its managed keys.
+fn observe_toml_element(
+    text: &str,
+    key: &[KeySegment],
+    matcher: ElementMatcher,
+    managed: Option<&[KeySegment]>,
+) -> Observation {
+    let elements = match edit::toml::element::elements_json(text, &segments(key)) {
+        Ok(elements) => elements,
+        Err(e) => return Observation::Unreadable(e.to_string()),
+    };
+    let mut found: Vec<Value> = elements
+        .into_iter()
+        .filter(|e| matcher.matches(e))
+        .collect();
+    match found.len() {
+        0 => Observation::Missing,
+        1 => {
+            let only = found.pop().expect("one element");
+            hash_managed(only, managed)
+        }
+        // Duplicates (hand edits) never match a recorded hash, so drift
+        // shows them as changed; an install collapses them to one.
+        _ => hash_value(&serde_json::json!({ "duplicates": found })),
     }
 }
 

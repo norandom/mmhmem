@@ -27,7 +27,7 @@ pub fn get_item_json(input: &str, path: &[&str]) -> Result<Option<Json>, TomlEdi
         .map(item_json))
 }
 
-fn item_json(item: &Item) -> Json {
+pub(super) fn item_json(item: &Item) -> Json {
     match item {
         Item::None => Json::Null,
         Item::Value(v) => value_json(v),

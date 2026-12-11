@@ -1,0 +1,25 @@
+# The user's own settings, as Vibe's config orchestrator leaves them.
+active_model = "mistral-large-4-0"
+
+# A remote server with OAuth login, as `vibe mcp add` writes it.
+[[mcp_servers]]
+name = "context7"
+transport = "streamable-http"
+url = "https://mcp.context7.com/mcp"
+
+[mcp_servers.auth]
+type = "oauth"
+scopes = ["read", "write"]
+
+# A local server with a string command (which Vibe splits like a shell
+# line), an environment value and the timeouts it manages per server.
+[[mcp_servers]]
+name = "filesystem"
+transport = "stdio"
+command = "npx -y @modelcontextprotocol/server-filesystem"
+args = []
+env = { "SECRET_TOKEN" = "<redacted>" }
+startup_timeout_sec = 20.0
+tool_timeout_sec = 120.0
+prompt = "Reads and writes files"
+disabled_tools = ["write_file"]

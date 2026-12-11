@@ -45,6 +45,11 @@ menu is driven, and its exit code is the program's.
                    terminal: its server entry and instructions written,
                    recorded and checked without a ZCode command
                    (zcode-native-setup Requirements 1.1, 2.1, 5.1, 5.3)
+  vibe             Vibe's logs folder (there is no fake vibe: detection
+                   may only ask for --version), the one-liner without a
+                   terminal: its server element and instructions written,
+                   recorded and checked without a Vibe command
+                   (vibe-native-setup Requirements 1.1, 2.1, 4.1, 4.3)
 #>
 
 # The release this platform downloads (archive key in package-release-archives.ps1).
@@ -696,4 +701,117 @@ function Invoke-ZcodePhase {
     $failures.AddRange([string[]]@(Wait-NoLeftoverProcesses | ForEach-Object {"still running after setup finished: $_"}))
     $failures.AddRange([string[]]@(Get-BootstrapLeftovers | ForEach-Object {"the bootstrap left $_"}))
     Assert-NoFailures 'zcode' $failures
+}
+
+# ---------------------------------------------------------------- vibe ---
+# vibe-native-setup (Requirements 1.1, 2.1, 4.1, 4.3, 6.2): a home where
+# Vibe is installed. Vibe is found by its `logs` folder alone, and there is
+# no fake program: detection may only ask `vibe` for `--version`
+# (Requirement 3.3), and Vibe has no command that lists its servers
+# (`vibe mcp` only adds and removes), so setup's check reads only the
+# settings file and says so. What an install with Vibe selected must leave
+# (design.md "Data Models"): mmhmem's element of the `[[mcp_servers]]`
+# array in ~/.vibe/config.toml with the four keys it manages (name,
+# transport, command, args; `command` is a list, which Vibe starts
+# verbatim — a string would be split like a shell line), the `routing`
+# section in ~/.vibe/AGENTS.md, both managed by the record with both
+# features on and no step left for the user, a check that passed its five
+# steps and skipped the two Vibe has no counterpart for, and results that
+# ask only for a new session. -Program is the installed program as setup
+# names it. Returns failure messages.
+function Get-VibeFailures([string]$HomeDir,$Record,[string]$Program,[string]$Output) {
+    $failures=New-Object Collections.Generic.List[string]
+    $config=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/config.toml'))
+    $notes=[IO.Path]::GetFullPath((Join-Path $HomeDir '.vibe/AGENTS.md'))
+    # mmhmem's element of the `[[mcp_servers]]` array, as text (the file is
+    # TOML; only the element named mmhmem may be judged).
+    $element=$null
+    if (Test-Path -LiteralPath $config -PathType Leaf) {
+        $elements=@()
+        $current=$null
+        foreach ($line in [IO.File]::ReadAllLines($config)) {
+            if ($line -cmatch '^\s*\[\[mcp_servers\]\]') {
+                if ($null -ne $current) {$elements+=$current}
+                $current=New-Object Collections.Generic.List[string]
+            } elseif ($null -ne $current -and $line.Trim()) {
+                $current.Add($line.Trim())
+            }
+        }
+        if ($null -ne $current) {$elements+=$current}
+        foreach ($group in $elements) {
+            $nameLine=@($group | Where-Object {$_ -cmatch '^name\s*='}) | Select-Object -First 1
+            if ("$nameLine" -ceq 'name = "mmhmem"') {$element=$group; break}
+        }
+    }
+    if (-not $element) {$failures.Add('~/.vibe/config.toml has no mmhmem element in its [[mcp_servers]] array')}
+    else {
+        $keys=@($element | ForEach-Object {if ($_ -cmatch '^([A-Za-z0-9_-]+)\s*=') {$Matches[1]}} | Sort-Object) -join ' '
+        if ($keys -cne 'args command name transport') {
+            $failures.Add("mmhmem's element has '$keys', expected only name, transport, command, args")
+        }
+        $wanted=@{
+            'transport'='transport = "stdio"'
+            'command'="command = [`"$Program`"]"
+            'args'='args = ["stdio"]'
+        }
+        foreach ($key in @($wanted.Keys)) {
+            $line=@($element | Where-Object {$_ -cmatch "^$key\s*="}) | Select-Object -First 1
+            if ("$line" -cne $wanted[$key]) {
+                $failures.Add("mmhmem's element has '$line' for $key, expected '$($wanted[$key])'")
+            }
+        }
+    }
+    $text=''
+    if (Test-Path -LiteralPath $notes -PathType Leaf) {$text=[IO.File]::ReadAllText($notes)}
+    if (-not $text.Contains('<!-- mmhmem:routing:start -->') -or -not $text.Contains('<!-- mmhmem:routing:end -->')) {
+        $failures.Add('~/.vibe/AGENTS.md has no mmhmem routing section between its markers')
+    }
+    $agent=$null
+    if ($Record -and $Record.agents) {$agent=$Record.agents.vibe}
+    if (-not $agent) {$failures.Add('the install record has no vibe entry');return ,$failures.ToArray()}
+    if ($agent.features.mcp -ne $true -or $agent.features.instructions -ne $true) {$failures.Add('vibe is not recorded with shared memory and the instructions on')}
+    $shown={param($m) "$($m.kind) $($m.file) $(@($m.key) -join '/') $($m.matcher) $($m.state)"}
+    $managed=@($agent.managed | Where-Object {$_} | ForEach-Object {& $shown $_})
+    $want=@((& $shown ([pscustomobject]@{kind='toml_array_element';file=$config;key=@('mcp_servers');matcher='mmhmem_server';state='done'})),
+        (& $shown ([pscustomobject]@{kind='markdown_section';file=$notes;key=$null;matcher=$null;state='done'})))
+    if (($managed -join ' | ') -cne ($want -join ' | ')) {$failures.Add("vibe manages '$($managed -join ' | ')', expected '$($want -join ' | ')'")}
+    $pending=@($agent.pending_user_steps | Where-Object {$_})
+    if ($pending.Count) {$failures.Add("vibe has steps left for the user: $($pending -join ', ')")}
+    if ([string]$agent.last_check.result -cne 'pass') {$failures.Add("vibe's check result is '$($agent.last_check.result)'")}
+    foreach ($step in @('registration','handshake','tools_list','status_tool','config_load')) {
+        $outcome=Get-CheckOutcome $agent $step
+        if ($outcome -cne 'pass') {$failures.Add("vibe check step $step is '$outcome', expected 'pass'")}
+    }
+    # Vibe has no command to ask and no read hook: both steps stay skipped.
+    foreach ($step in @('agent_command','hook_sample')) {
+        $outcome=Get-CheckOutcome $agent $step
+        if ($outcome -cne 'skipped') {$failures.Add("vibe check step $step is '$outcome', expected 'skipped'")}
+    }
+    # U+2714, U+2014 and U+25CF, as the results print them.
+    $line=[string][char]0x2714+' Vibe '+[char]0x2014+' mmhmem connected'
+    if (-not $Output.Contains($line)) {$failures.Add("the output has no line '$line'")}
+    $note=[string][char]0x25CF+' Vibe '+[char]0x2014+' Vibe has no command that lists its servers, so only its settings file was checked'
+    if (-not $Output.Contains($note)) {$failures.Add("the output has no line '$note'")}
+    if (-not $Output.Contains('Vibe: start a new session.')) {$failures.Add('the output does not say: Vibe: start a new session.')}
+    if ($Output -match 'Vibe was skipped') {$failures.Add('the output says Vibe was skipped')}
+    return ,$failures.ToArray()
+}
+function Invoke-VibePhase {
+    Start-Server
+    $paths=Get-InstalledPaths
+    New-Item -ItemType Directory -Path (Join-Path $script:SeedHome '.vibe/logs') -Force | Out-Null
+    Write-Host 'Vibe: logs folder seeded (no vibe program; detection may only ask for --version)'
+    $code=Invoke-OneLinerNoTerminal 'vibe' (Get-ReleaseInfo).base_url
+    $failures=New-Object Collections.Generic.List[string]
+    if ($code -ne 0) {$failures.Add("the one-liner exited with $code")}
+    $record=if (Test-Path -LiteralPath $paths.Record -PathType Leaf) {Read-Json $paths.Record} else {$null}
+    $program=[IO.Path]::GetFullPath($paths.Program)
+    foreach ($f in (Get-VibeFailures $script:SeedHome $record $program (Read-Log 'vibe'))) {$failures.Add($f)}
+    if ($record -and $record.agents.vibe) {
+        $steps=@($record.agents.vibe.last_check.details | ForEach-Object {"$($_.step)=$($_.outcome)"}) -join ' '
+        Write-Host "vibe check: $($record.agents.vibe.last_check.result) ($steps)"
+    }
+    $failures.AddRange([string[]]@(Wait-NoLeftoverProcesses | ForEach-Object {"still running after setup finished: $_"}))
+    $failures.AddRange([string[]]@(Get-BootstrapLeftovers | ForEach-Object {"the bootstrap left $_"}))
+    Assert-NoFailures 'vibe' $failures
 }

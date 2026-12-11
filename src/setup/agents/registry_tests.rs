@@ -70,13 +70,17 @@ fn home_with_overrides() -> TestHome {
 }
 
 #[test]
-fn zcode_is_the_only_tool_an_update_first_offers() {
+fn an_update_first_offers_only_the_tools_a_release_added() {
     for id in DISPLAY_ORDER {
         let since = id.new_since();
-        if id == AgentId::Zcode {
-            assert_eq!(since.as_ref().map(ReleaseTag::as_str), Some("v1.2.2"));
-        } else {
-            assert_eq!(since, None, "{id:?}");
+        match id {
+            AgentId::Zcode => {
+                assert_eq!(since.as_ref().map(ReleaseTag::as_str), Some("v1.2.2"));
+            }
+            AgentId::Vibe => {
+                assert_eq!(since.as_ref().map(ReleaseTag::as_str), Some("v1.3.0"));
+            }
+            _ => assert_eq!(since, None, "{id:?}"),
         }
     }
 }

@@ -194,7 +194,7 @@ fn check_shape(change: &Change) -> Result<(), &'static str> {
 fn kind(change: &Change) -> FileKind {
     match &change.target {
         Target::JsonEntry { .. } | Target::JsonArrayElement { .. } => FileKind::Json,
-        Target::TomlTable { .. } => FileKind::Toml,
+        Target::TomlTable { .. } | Target::TomlArrayElement { .. } => FileKind::Toml,
         Target::MarkdownSection { .. } | Target::PathEntry { .. } => FileKind::Text,
         Target::File { file } | Target::Binary { path: file } => {
             match file.extension().and_then(|e| e.to_str()) {

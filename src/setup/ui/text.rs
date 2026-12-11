@@ -218,6 +218,7 @@ pub const NEXT_OPENCODE: &str = "OpenCode: start a new session.";
 pub const NEXT_DESKTOP: &str = "Claude Desktop: quit it completely and open it again.";
 pub const NEXT_ANTIGRAVITY: &str = "Antigravity: start a new session.";
 pub const NEXT_ZCODE: &str = "ZCode: start a new session.";
+pub const NEXT_VIBE: &str = "Vibe: start a new session.";
 
 /// Fills `{key}` placeholders in `template`.
 fn fill(template: &str, values: &[(&str, &str)]) -> String {
@@ -371,6 +372,7 @@ pub fn next_step(agent: AgentId) -> &'static str {
         AgentId::OpenCode => NEXT_OPENCODE,
         AgentId::Antigravity => NEXT_ANTIGRAVITY,
         AgentId::Zcode => NEXT_ZCODE,
+        AgentId::Vibe => NEXT_VIBE,
     }
 }
 
@@ -425,6 +427,7 @@ pub const ALL: &[&str] = &[
     NEXT_DESKTOP,
     NEXT_ANTIGRAVITY,
     NEXT_ZCODE,
+    NEXT_VIBE,
     LEGEND_HOME,
     LEGEND_REVIEW,
     LEGEND_DIFF,

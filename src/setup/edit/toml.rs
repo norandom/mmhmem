@@ -1,11 +1,11 @@
-//! TOML table edits on `toml_edit` (task 2.3).
-//!
-//! Pure in-memory edits over `&str` for Codex `config.toml`
-//! (`[mcp_servers.mmhmem]`, design.md section 4). The parser is used to find
-//! exact table spans; edits then splice text, so every byte outside the
-//! edited table (comments, blank lines, CRLF, order) stays unchanged. Every
-//! result is re-parsed before it is returned. Errors carry positions and
-//! fixed messages only; they never echo file contents (which may hold tokens).
+//! TOML table edits on `toml_edit` (task 2.3): Codex `config.toml`
+//! (`[mcp_servers.mmhmem]`, design.md section 4) and Vibe's
+//! `[[mcp_servers]]` elements (`toml_element.rs`). Pure in-memory edits over
+//! `&str`: the parser finds exact table spans; edits then splice text, so
+//! every byte outside the edited table (comments, blank lines, CRLF, order)
+//! stays unchanged. Every result is re-parsed before it is returned. Errors
+//! carry positions and fixed messages only; they never echo file contents
+//! (which may hold tokens).
 
 use std::fmt;
 use std::ops::Range;
@@ -486,7 +486,14 @@ pub use json_view::get_item_json;
 #[path = "toml_keys.rs"]
 mod keys;
 pub use keys::remove_keys;
+/// The array-of-tables element editor (Vibe's `[[mcp_servers]]`).
+#[path = "toml_element.rs"]
+pub mod element;
 
 #[cfg(test)]
 #[path = "toml_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "toml_element_tests.rs"]
+mod element_tests;

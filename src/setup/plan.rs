@@ -221,6 +221,7 @@ pub fn target_file(target: &Target) -> Option<&Path> {
         | Target::JsonEntry { file, .. }
         | Target::TomlTable { file, .. }
         | Target::JsonArrayElement { file, .. }
+        | Target::TomlArrayElement { file, .. }
         | Target::MarkdownSection { file, .. } => Some(file),
         Target::Binary { path } => Some(path),
         Target::PathEntry { .. } => None,

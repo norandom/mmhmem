@@ -53,6 +53,7 @@ fn next_steps_and_update_label_are_listed() {
         assert!(ALL.contains(&text::next_step(agent)), "{}", agent.label());
     }
     assert_eq!(text::NEXT_ZCODE, "ZCode: start a new session.");
+    assert_eq!(text::NEXT_VIBE, "Vibe: start a new session.");
     assert_eq!(
         text::update_to("v1.2.3"),
         "Update to v1.2.3 (keeps your choices)"

@@ -1,0 +1,177 @@
+//! More tests of the Vibe integration (vibe-native-setup task 3): a moved
+//! program, refused layouts, the instructions section, switching one
+//! feature off and removal. The shared home is in `vibe_tests.rs`.
+//! Temporary homes only.
+
+use super::tests::{CONFIG, NOTES, all, fx, mcp, notes_only, user_notes};
+use super::*;
+use crate::setup::plan::Action;
+
+#[test]
+fn a_moved_program_updates_the_element_and_a_matching_one_is_only_tracked() {
+    let mut installed = fx();
+    installed.install(&mcp());
+    let moved = Vibe::new(installed.home.bin().join("new").join("mmhmem"));
+    let update = moved
+        .plan(&installed.home.env, &mcp(), installed.rec().as_ref())
+        .unwrap();
+    assert_eq!(update.len(), 1);
+    assert_eq!(update[0].action, Action::Update);
+    assert_eq!(
+        update[0].missing_parents,
+        Some(2),
+        "kept from the record, as the array and the element were created once"
+    );
+    assert!(
+        update[0]
+            .summary
+            .starts_with("Update mmhmem in Vibe's server list")
+    );
+    // The exact element exists but is not recorded: keep it and track it.
+    let mut tracked = fx();
+    let element = format!(
+        "[[mcp_servers]]\nname = \"mmhmem\"\ntransport = \"stdio\"\ncommand = [\"{}\"]\nargs = [\"stdio\"]\n",
+        tracked.agent.binary.to_string_lossy()
+    );
+    tracked.seed(CONFIG, &element);
+    let keep = tracked.install(&mcp());
+    assert_eq!(keep.len(), 1);
+    assert_eq!(keep[0].before, keep[0].after, "nothing is rewritten");
+    assert!(
+        keep[0]
+            .summary
+            .starts_with("Keep mmhmem in Vibe's server list")
+    );
+    assert_eq!(tracked.read(CONFIG), element);
+    tracked.replans_to_nothing(&mcp());
+}
+
+#[test]
+fn an_inline_servers_array_is_refused_and_names_the_file() {
+    let fx = fx();
+    let file = fx.seed(CONFIG, "mcp_servers = [{ name = \"other\" }]\n");
+    let problem = fx.plan(&mcp()).unwrap_err();
+    assert!(
+        matches!(&problem, AgentProblem::Toml { file: f, .. } if *f == file),
+        "{problem}"
+    );
+    let text = problem.to_string();
+    assert!(text.contains("config.toml"), "{text}");
+    assert!(text.contains("unsupported table layout"), "{text}");
+    assert_eq!(
+        fx.read(CONFIG),
+        "mcp_servers = [{ name = \"other\" }]\n",
+        "nothing was written"
+    );
+}
+
+#[test]
+fn an_invalid_settings_file_is_a_problem_naming_the_file_and_nothing_is_written() {
+    let fx = fx();
+    let file = fx.seed(CONFIG, "active_model = \"secret-token-123\n");
+    let problem = fx.plan(&mcp()).unwrap_err();
+    assert!(
+        matches!(&problem, AgentProblem::Toml { file: f, .. } if *f == file),
+        "{problem}"
+    );
+    let text = problem.to_string();
+    assert!(text.contains("config.toml"), "{text}");
+    assert!(!text.contains("secret-token-123"), "{text}");
+    assert_eq!(fx.read(CONFIG), "active_model = \"secret-token-123\n");
+    assert!(fx.rec().is_none(), "nothing was recorded");
+}
+
+#[test]
+fn the_summary_of_an_instruction_change_names_the_file_and_shows_its_diff() {
+    let mut fx = fx();
+    let changes = fx.install(&notes_only());
+    assert_eq!(changes.len(), 1);
+    assert!(
+        changes[0]
+            .summary
+            .starts_with("Tell Vibe how to use the shared memory (adds a short section to ")
+            && changes[0].summary.contains("AGENTS.md"),
+        "{}",
+        changes[0].summary
+    );
+    assert!(changes[0].diff().contains("# mmhmem file reading"));
+}
+
+#[test]
+fn instructions_over_the_users_own_notes_keep_them_first_and_the_ambiguous_case_skips() {
+    let mut seeded = fx();
+    seeded.seed(NOTES, &user_notes());
+    let changes = seeded.install(&notes_only());
+    assert_eq!(changes.len(), 1);
+    let installed = seeded.read(NOTES);
+    assert!(
+        installed.starts_with(user_notes().as_str()),
+        "the notes stay first"
+    );
+    assert!(installed.ends_with("<!-- mmhmem:routing:end -->\n"));
+    seeded.replans_to_nothing(&notes_only());
+    seeded.remove_all();
+    assert_eq!(seeded.read(NOTES), user_notes(), "the notes are back");
+    // Repeated markers are refused rather than guessed at.
+    let fresh = fx();
+    fresh.seed(
+        NOTES,
+        "<!-- mmhmem:routing:start -->\n<!-- mmhmem:routing:start -->\n\
+         <!-- mmhmem:routing:end -->\n",
+    );
+    let problem = fresh.plan(&notes_only()).unwrap_err();
+    assert!(
+        matches!(&problem, AgentProblem::Markdown { file, .. } if *file == fresh.path(NOTES)),
+        "{problem}"
+    );
+}
+
+#[test]
+fn switching_one_feature_off_takes_out_only_that_entry() {
+    let mut fx = fx();
+    fx.install(&all());
+    let changes = fx.plan(&notes_only()).expect("plans");
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].action, Action::Remove);
+    assert_eq!(changes[0].file, fx.path(CONFIG));
+    assert!(
+        changes[0]
+            .summary
+            .starts_with("Remove mmhmem from Vibe (changes ")
+    );
+    fx.apply(changes);
+    assert!(
+        !fx.read(CONFIG).contains("mmhmem"),
+        "the element is gone, the file stays"
+    );
+    assert!(fx.path(NOTES).is_file(), "the instructions stay");
+    let rec = fx.rec().unwrap();
+    assert_eq!(rec.managed.len(), 1);
+    assert!(!rec.features.contains_key(&Feature::Mcp));
+}
+
+#[test]
+fn a_settings_file_setup_created_is_left_empty_by_a_removal_not_deleted() {
+    let mut fx = fx();
+    fx.install(&all());
+    let changes = fx.plan(&Selection::new()).expect("plans both out");
+    assert_eq!(changes.len(), 2, "{changes:?}");
+    fx.apply(changes);
+    assert!(fx.path(CONFIG).is_file(), "Vibe's own file stays");
+    assert_eq!(fx.read(CONFIG), "", "only mmhmem's element was in it");
+    assert!(
+        !fx.path(NOTES).exists(),
+        "mmhmem created it and it is empty"
+    );
+}
+
+#[test]
+fn a_recorded_file_that_no_longer_parses_is_left_alone() {
+    let mut fx = fx();
+    fx.install(&all());
+    fx.seed(CONFIG, "not = toml at all\n");
+    let changes = fx.agent.plan_remove(&fx.home.env, &fx.rec().unwrap());
+    assert_eq!(changes.len(), 1, "only the instructions go: {changes:?}");
+    assert_eq!(changes[0].file, fx.path(NOTES));
+    assert_eq!(fx.read(CONFIG), "not = toml at all\n");
+}

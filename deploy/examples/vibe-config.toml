@@ -1,0 +1,12 @@
+# mmhmem in Vibe's settings file, `~/.vibe/config.toml` (both Vibe apps —
+# the CLI and Vibe Desktop — read it). Add this element to the
+# `[[mcp_servers]]` array of tables, or the whole array if you have none.
+#
+# `command` is a list on purpose: Vibe starts a list verbatim, while it
+# splits a string command like a shell line, so a path with spaces could
+# not be written as one.
+[[mcp_servers]]
+name = "mmhmem"
+transport = "stdio"
+command = ["/home/<you>/.local/bin/mmhmem"]
+args = ["stdio"]
