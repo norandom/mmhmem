@@ -26,7 +26,7 @@ use mmhmem::setup::agents::{
 };
 use mmhmem::setup::check::agent::{McpProbe, ServerProbe};
 use mmhmem::setup::check::{McpCheck, Registration};
-use mmhmem::setup::record::{Os, RecordStore, ReleaseTag, UtcTimestamp};
+use mmhmem::setup::record::{Os, RecordStore, ReleaseTag, UtcTimestamp, vibe_command};
 use mmhmem::setup::ui::fallback::run_default;
 use mmhmem::setup::ui::flow::{
     Confirmed, Deps, Flow, HomeAction, Newest, Next, Progress, Releases, Restart, Resumed,
@@ -370,9 +370,13 @@ fn assert_hook_element(home: &Home) {
     );
     assert_eq!(hooks["timeout"], json!({"$float": "10.0"}));
     assert_eq!(hooks["strict"], json!(null), "Vibe must fail open");
-    assert_eq!(
-        hooks["command"],
-        json!(format!("{} hook vibe", home.program()))
+    // Windows uses Git Bash when installed and PowerShell otherwise.
+    let command = hooks["command"].as_str().expect("a hook command");
+    assert!(
+        [true, false].into_iter().any(|bash| {
+            vibe_command(&home.binary(), Os::current(), bash).as_deref() == Ok(command)
+        }),
+        "unexpected Vibe hook command {command:?}"
     );
 }
 
