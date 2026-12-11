@@ -44,13 +44,15 @@ fn code_blocks(text: &str) -> Vec<String> {
     blocks
 }
 
-/// Docs written for people who install and use mmhmem. `docs/development.md`
-/// is for contributors: it describes the old engine and the stubs that stay
-/// until task 9.3, so it is checked for URLs only (see [`all_docs`]).
+/// Docs written for people who install and use mmhmem.
+/// `docs/development.md` describes the old engine and the stubs that stay
+/// until task 9.3, and `docs/adding-agents.md` is the contributor recipe
+/// for agent integrations, so both are checked for URLs only (see
+/// [`all_docs`]).
 fn user_docs() -> Vec<PathBuf> {
     let mut docs: Vec<PathBuf> = all_docs()
         .into_iter()
-        .filter(|p| !p.ends_with("docs/development.md"))
+        .filter(|p| !p.ends_with("docs/development.md") && !p.ends_with("docs/adding-agents.md"))
         .collect();
     for extra in [
         "deploy/README.md",

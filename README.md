@@ -129,6 +129,7 @@ connection setup. See the [server guide](docs/server.md).
 - [Configuration](docs/configuration.md)
 - [Daily use and tool reference](docs/usage.md)
 - [Development, CI and releases](docs/development.md)
+- [Adding a new agent](docs/adding-agents.md)
 - [Concept and background](docs/concept.md)
 
 ## Verifying routing adoption
